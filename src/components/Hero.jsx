@@ -1,0 +1,96 @@
+import React from "react";
+import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { WordsPullUp } from "./WordsPullUp";
+import SideRays from "./ui/SideRays";
+
+export default function Hero() {
+  return (
+    <section className="relative min-h-[100svh] w-full overflow-hidden bg-[#080808]">
+      {/* Hero Background Image */}
+      <div className="absolute inset-0 z-0">
+        <img
+          src="/hero-bg.png"
+          alt="RISE Emblem"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-60 scale-105 transition-transform duration-1000"
+        />
+        
+        <div className="absolute inset-0">
+          <SideRays
+            speed={0.5}
+            rayColor1="#C8A15A" // RISE Gold
+            rayColor2="#EEE9DC" // RISE Off-white
+            intensity={1.5}
+            spread={2}
+            origin="top-right"
+            tilt={0}
+            saturation={1.5}
+            blend={0.5}
+            falloff={1.6}
+            opacity={0.8}
+          />
+        </div>
+        {/* Subtle Dark Vignette & Gradient Overlays for optimal readability */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-[#080808]/40 to-black/70" />
+        <div className="absolute inset-0 bg-radial from-transparent via-[#080808]/30 to-[#080808]/80" />
+      </div>
+
+      {/* Page container wrapping hero content */}
+      <div className="page-container relative z-10 flex min-h-[100svh] flex-col justify-end pb-8 sm:pb-12 md:pb-16 lg:pb-20">
+
+        {/* Hero content grid */}
+        <div className="grid grid-cols-12 items-end gap-8 md:gap-12 lg:gap-16 pt-16 sm:pt-20 md:pt-24">
+          <div className="col-span-12 lg:col-span-8">
+            <h1
+              className="font-medium leading-[0.85] tracking-[-0.07em] text-[24vw] sm:text-[22vw] md:text-[20vw] lg:text-[18vw] xl:text-[17vw]"
+              style={{ color: "#eee9dc" }}
+            >
+              <WordsPullUp text="RISE" showAsterisk />
+            </h1>
+          </div>
+
+          <div className="col-span-12 flex flex-col gap-6 pb-2 sm:gap-8 lg:col-span-4 lg:pb-6 xl:pb-8">
+            <motion.p
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{
+                duration: 0.8,
+                delay: 0.5,
+                ease: [0.16, 1, 0.3, 1],
+              }}
+              className="max-w-[480px] text-xs leading-[1.6] sm:text-sm sm:leading-[1.65] md:text-base md:leading-[1.6]"
+              style={{ color: "#c1baa9" }}
+            >
+              RISE is the Research, Innovation, Startup &amp; Entrepreneurship
+              Cell of Narsimha Reddy Engineering College, created to help
+              students explore ideas, build solutions, and grow into future
+              innovators and entrepreneurs.
+            </motion.p>
+
+            <motion.div
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{
+                duration: 0.8,
+                delay: 0.7,
+                ease: [0.16, 1, 0.3, 1],
+              }}
+              className="self-start"
+            >
+              <Link
+                to="/join"
+                className="group inline-flex min-h-[56px] items-center gap-4 rounded-full bg-[#eee9dc] py-3 pl-8 pr-3 text-sm font-bold text-[#080808] shadow-lg transition-all hover:bg-[#e5dfcf] sm:text-base"
+              >
+                <span className="tracking-wide">Join RISE</span>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#080808] transition-transform group-hover:scale-105 group-hover:translate-x-0.5">
+                  <ArrowRight className="h-4 w-4 text-[#eee9dc]" />
+                </span>
+              </Link>
+            </motion.div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
