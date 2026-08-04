@@ -250,6 +250,9 @@ function renderSections() {
             <br />
             Impact
           </h2>
+          <p className="max-w-[56ch] text-[clamp(1.1rem,1.7vw,1.65rem)] font-normal leading-[1.4]">
+            Empowering the next generation of student builders to bridge the gap between theoretical concepts and real-world execution.
+          </p>
         </div>
 
         <div className="my-[clamp(1rem,1.8vw,2.25rem)] border-none border-t border-[#EEE9DC]/20" />
