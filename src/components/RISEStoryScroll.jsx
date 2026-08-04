@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from "react";
+import { MorphingCursor } from "./ui/morphing-cursor";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
@@ -244,11 +245,32 @@ function renderSections() {
             01 — About RISE
           </span>
           <h2 className="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase leading-[0.84] tracking-[-0.055em]">
-            Ideas
+            <MorphingCursor
+              text="Ideas"
+              hoverText="Vision"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#C8A15A"
+              revealColor="#080808"
+              circleSize={180}
+            />
             <br />
-            Become
+            <MorphingCursor
+              text="Become"
+              hoverText="Create"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#C8A15A"
+              revealColor="#080808"
+              circleSize={180}
+            />
             <br />
-            Impact
+            <MorphingCursor
+              text="Impact"
+              hoverText="Change"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#C8A15A"
+              revealColor="#080808"
+              circleSize={180}
+            />
           </h2>
           <p className="max-w-[56ch] text-[clamp(1.1rem,1.7vw,1.65rem)] font-normal leading-[1.4]">
             Empowering the next generation of student builders to bridge the gap between theoretical concepts and real-world execution.
@@ -277,11 +299,32 @@ function renderSections() {
             02 — Our Purpose
           </span>
           <h2 className="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase leading-[0.84] tracking-[-0.055em]">
-            Think
+            <MorphingCursor
+              text="Think"
+              hoverText="Dream"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#C8A15A"
+              revealColor="#080808"
+              circleSize={180}
+            />
             <br />
-            Build
+            <MorphingCursor
+              text="Build"
+              hoverText="Shape"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#C8A15A"
+              revealColor="#080808"
+              circleSize={180}
+            />
             <br />
-            Rise
+            <MorphingCursor
+              text="Rise"
+              hoverText="Soar"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#C8A15A"
+              revealColor="#080808"
+              circleSize={180}
+            />
           </h2>
           <p className="max-w-[56ch] text-[clamp(1.1rem,1.7vw,1.65rem)] font-normal leading-[1.4]">
             We create an environment where curiosity is supported by action, collaboration, and the confidence to build.
@@ -362,11 +405,32 @@ function renderSections() {
             03 — The Journey
           </span>
           <h2 className="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase leading-[0.84] tracking-[-0.055em]">
-            Explore
+            <MorphingCursor
+              text="Explore"
+              hoverText="Discover"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#080808"
+              revealColor="#EEE9DC"
+              circleSize={180}
+            />
             <br />
-            Create
+            <MorphingCursor
+              text="Create"
+              hoverText="Invent"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#080808"
+              revealColor="#EEE9DC"
+              circleSize={180}
+            />
             <br />
-            Launch
+            <MorphingCursor
+              text="Launch"
+              hoverText="Ignite"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#080808"
+              revealColor="#EEE9DC"
+              circleSize={180}
+            />
           </h2>
           <p className="max-w-[56ch] text-[clamp(1.1rem,1.7vw,1.65rem)] font-normal leading-[1.4]">
             A clear journey that helps students move from curiosity to action without unnecessary complexity.
@@ -441,11 +505,32 @@ function renderSections() {
             04 — Our Vision
           </span>
           <h2 className="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase leading-[0.84] tracking-[-0.055em]">
-            Future
+            <MorphingCursor
+              text="Future"
+              hoverText="Legacy"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#080808"
+              revealColor="#C8A15A"
+              circleSize={180}
+            />
             <br />
-            Starts
+            <MorphingCursor
+              text="Starts"
+              hoverText="Begins"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#080808"
+              revealColor="#C8A15A"
+              circleSize={180}
+            />
             <br />
-            Here
+            <MorphingCursor
+              text="Here"
+              hoverText="Now"
+              textClassName="text-[clamp(3.5rem,8.5vw,9rem)] font-bold uppercase tracking-[-0.055em]"
+              circleColor="#080808"
+              revealColor="#C8A15A"
+              circleSize={180}
+            />
           </h2>
           <p className="max-w-[56ch] text-[clamp(1.1rem,1.7vw,1.65rem)] font-normal leading-[1.4]">
             We are building a campus culture where research, innovation, startups, and entrepreneurship become part of every student’s journey.

@@ -5,9 +5,57 @@ import { ArrowRight } from "lucide-react";
 import { WordsPullUp } from "./WordsPullUp";
 import SideRays from "./ui/SideRays";
 
+const HERO_BTN_STYLES = `
+  .hero-cta {
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-cta .hero-cta-circle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: #C8A15A;
+    opacity: 0;
+    transition: width 0.7s cubic-bezier(0.19,1,0.22,1),
+                height 0.7s cubic-bezier(0.19,1,0.22,1),
+                opacity 0.5s ease;
+    pointer-events: none;
+  }
+  .hero-cta:hover .hero-cta-circle {
+    width: 280px;
+    height: 280px;
+    opacity: 1;
+  }
+  .hero-cta .hero-cta-label {
+    transition: color 0.5s ease;
+  }
+  .hero-cta:hover .hero-cta-label {
+    color: #080808;
+  }
+  .hero-cta .hero-cta-icon-wrap {
+    transition: background-color 0.5s ease, transform 0.3s ease;
+  }
+  .hero-cta:hover .hero-cta-icon-wrap {
+    background-color: #080808;
+    transform: scale(1.05) translateX(2px);
+  }
+  .hero-cta .hero-cta-icon-wrap svg {
+    transition: color 0.5s ease;
+  }
+  .hero-cta:hover .hero-cta-icon-wrap svg {
+    color: #C8A15A;
+  }
+`;
+
 export default function Hero() {
   return (
     <section className="relative min-h-[100svh] w-full overflow-hidden bg-[#080808]">
+      <style dangerouslySetInnerHTML={{ __html: HERO_BTN_STYLES }} />
+
       {/* Hero Background Image */}
       <div className="absolute inset-0 z-0">
         <img
@@ -19,8 +67,8 @@ export default function Hero() {
         <div className="absolute inset-0">
           <SideRays
             speed={0.5}
-            rayColor1="#C8A15A" // RISE Gold
-            rayColor2="#EEE9DC" // RISE Off-white
+            rayColor1="#C8A15A"
+            rayColor2="#EEE9DC"
             intensity={1.5}
             spread={2}
             origin="top-right"
@@ -80,10 +128,13 @@ export default function Hero() {
             >
               <Link
                 to="/join"
-                className="group inline-flex min-h-[44px] items-center gap-3 rounded-full bg-[#eee9dc] py-2 pl-6 pr-2 text-sm font-bold text-[#080808] shadow-lg transition-all hover:bg-[#e5dfcf] sm:min-h-[56px] sm:gap-4 sm:py-3 sm:pl-8 sm:pr-3 sm:text-base"
+                className="hero-cta group inline-flex min-h-[44px] items-center gap-3 rounded-full bg-[#eee9dc] py-2 pl-6 pr-2 text-sm font-bold text-[#080808] shadow-lg sm:min-h-[56px] sm:gap-4 sm:py-3 sm:pl-8 sm:pr-3 sm:text-base active:scale-[0.95] transition-transform"
               >
-                <span className="tracking-wide">Join RISE</span>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#080808] transition-transform group-hover:scale-105 group-hover:translate-x-0.5 sm:h-10 sm:w-10">
+                {/* Expanding dark circle on hover */}
+                <span className="hero-cta-circle" />
+
+                <span className="hero-cta-label relative z-[1] tracking-wide">Join RISE</span>
+                <span className="hero-cta-icon-wrap relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#080808] sm:h-10 sm:w-10">
                   <ArrowRight className="h-4 w-4 text-[#eee9dc]" />
                 </span>
               </Link>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
+import { AnimatePresence, motion, useScroll, useTransform, useMotionValueEvent } from 'framer-motion';
 import { ReactLenis, useLenis } from 'lenis/react';
 import 'lenis/dist/lenis.css';
 
@@ -90,30 +90,40 @@ function HomePage() {
 
 export default function App() {
   const { scrollY } = useScroll();
-  // Move the navbar up at half the speed of the scroll (0.5x parallax)
-  const y = useTransform(scrollY, (val) => -val * 0.5);
+  const [hidden, setHidden] = React.useState(false);
+
+  useMotionValueEvent(scrollY, "change", (latest) => {
+    const previous = scrollY.getPrevious();
+    if (latest > previous && latest > 150) {
+      setHidden(true); // scrolling down and past 150px
+    } else {
+      setHidden(false); // scrolling up or at top
+    }
+  });
 
   return (
     <ReactLenis
       root
       options={{
-        lerp: 0.13,             // faster catch-up (was 0.1)
-        duration: 0.9,          // shorter animation window (was 1.2)
+        lerp: 0.13,
+        duration: 0.9,
         orientation: 'vertical',
         gestureOrientation: 'vertical',
         smoothWheel: true,
-        wheelMultiplier: 1.3,   // more distance per wheel tick (was 1)
-        smoothTouch: false,     // keep mobile touch scrolling native
+        wheelMultiplier: 1.3,
+        smoothTouch: false,
         touchMultiplier: 2,
       }}
     >
       <Router>
         <ScrollToTop />
         <motion.div 
-          style={{ y }} 
-          initial={{ y: -40, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 1, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          variants={{
+            visible: { y: 0, opacity: 1 },
+            hidden: { y: "-150%", opacity: 0 }
+          }}
+          animate={hidden ? "hidden" : "visible"}
+          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
           className="fixed top-6 sm:top-8 left-0 right-0 z-[100] pointer-events-none"
         >
           <div className="page-container pointer-events-auto">

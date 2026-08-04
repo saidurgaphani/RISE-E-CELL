@@ -1,6 +1,15 @@
 import React, { useEffect } from "react";
 import { motion } from "framer-motion";
 import { UserCheck } from "lucide-react";
+
+// Inline LinkedIn Icon since lucide-react removed brand icons
+const LinkedinIcon = ({ className }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/>
+    <rect width="4" height="12" x="2" y="9"/>
+    <circle cx="4" cy="4" r="2"/>
+  </svg>
+);
 import RISECinematicFooter from "../components/RISECinematicFooter";
 import Beams from "../components/Beams";
 
@@ -182,6 +191,18 @@ export default function TeamPage() {
                     <h3 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-[#EEE9DC] group-hover:text-[#C8A15A] transition-colors leading-tight">
                       {member.name}
                     </h3>
+                    <div className="pt-2">
+                      <a 
+                        href={member.linkedin || "#"} 
+                        target="_blank" 
+                        rel="noopener noreferrer" 
+                        className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-white/10 bg-[#080808]/50 hover:bg-[#181818] hover:border-white/20 transition-all duration-300"
+                        onClick={(e) => !member.linkedin && e.preventDefault()}
+                      >
+                        <LinkedinIcon className="w-3 h-3 text-[#AAA394]" />
+                        <span className="text-xs font-medium text-[#AAA394]">LinkedIn</span>
+                      </a>
+                    </div>
                   </div>
                 </div>
               </ScrollReveal>
@@ -232,9 +253,19 @@ export default function TeamPage() {
                         <h4 className="text-sm font-bold uppercase tracking-tight text-[#EEE9DC] group-hover:text-[#C8A15A] transition-colors leading-snug">
                           {member.name}
                         </h4>
-                        <p className="text-[11px] font-medium text-[#C8A15A] uppercase tracking-wider">
+                        <p className="text-[11px] font-medium text-[#C8A15A] uppercase tracking-wider pb-2">
                           {member.role}
                         </p>
+                        <a 
+                          href={member.linkedin || "#"} 
+                          target="_blank" 
+                          rel="noopener noreferrer" 
+                          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-white/10 bg-[#080808]/50 hover:bg-[#181818] hover:border-white/20 transition-all duration-300"
+                          onClick={(e) => !member.linkedin && e.preventDefault()}
+                        >
+                          <LinkedinIcon className="w-3 h-3 text-[#AAA394]" />
+                          <span className="text-xs font-medium text-[#AAA394]">LinkedIn</span>
+                        </a>
                       </div>
                     </motion.div>
                   ))}
