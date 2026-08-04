@@ -43,7 +43,7 @@ export default function Hero() {
         <div className="grid grid-cols-12 items-end gap-8 md:gap-12 lg:gap-16 pt-16 sm:pt-20 md:pt-24">
           <div className="col-span-12 lg:col-span-8">
             <h1
-              className="font-medium leading-[0.85] tracking-[-0.07em] text-[24vw] sm:text-[22vw] md:text-[20vw] lg:text-[18vw] xl:text-[17vw]"
+              className="font-medium leading-[0.85] tracking-[-0.07em] text-[28vw] sm:text-[22vw] md:text-[20vw] lg:text-[18vw] xl:text-[17vw]"
               style={{ color: "#eee9dc" }}
             >
               <WordsPullUp text="RISE" showAsterisk />
@@ -59,7 +59,7 @@ export default function Hero() {
                 delay: 0.5,
                 ease: [0.16, 1, 0.3, 1],
               }}
-              className="max-w-[480px] text-xs leading-[1.6] sm:text-sm sm:leading-[1.65] md:text-base md:leading-[1.6]"
+              className="max-w-[480px] text-sm leading-[1.6] sm:text-base sm:leading-[1.65] md:text-lg md:leading-[1.6]"
               style={{ color: "#c1baa9" }}
             >
               RISE is the Research, Innovation, Startup &amp; Entrepreneurship
@@ -80,10 +80,10 @@ export default function Hero() {
             >
               <Link
                 to="/join"
-                className="group inline-flex min-h-[56px] items-center gap-4 rounded-full bg-[#eee9dc] py-3 pl-8 pr-3 text-sm font-bold text-[#080808] shadow-lg transition-all hover:bg-[#e5dfcf] sm:text-base"
+                className="group inline-flex min-h-[44px] items-center gap-3 rounded-full bg-[#eee9dc] py-2 pl-6 pr-2 text-sm font-bold text-[#080808] shadow-lg transition-all hover:bg-[#e5dfcf] sm:min-h-[56px] sm:gap-4 sm:py-3 sm:pl-8 sm:pr-3 sm:text-base"
               >
                 <span className="tracking-wide">Join RISE</span>
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#080808] transition-transform group-hover:scale-105 group-hover:translate-x-0.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#080808] transition-transform group-hover:scale-105 group-hover:translate-x-0.5 sm:h-10 sm:w-10">
                   <ArrowRight className="h-4 w-4 text-[#eee9dc]" />
                 </span>
               </Link>
