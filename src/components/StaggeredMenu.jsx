@@ -423,8 +423,8 @@ export const StaggeredMenu = ({
       </div>
 
       <style>{`
-.sm-scope .sm-prelayers { width: clamp(260px, 75vw, 420px); }
-.sm-scope .staggered-menu-panel { width: clamp(260px, 75vw, 420px); }
+.sm-scope .sm-prelayers { width: clamp(240px, 65vw, 380px); }
+.sm-scope .staggered-menu-panel { width: clamp(240px, 65vw, 380px); }
 .sm-scope [data-position='left'] .staggered-menu-panel,
 .sm-scope [data-position='left'] .sm-prelayers { right: auto; left: 0; }
 .sm-scope .sm-prelayer { position: absolute; top: 0; right: 0; height: 100%; width: 100%; }
