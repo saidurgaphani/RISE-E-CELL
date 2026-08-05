@@ -332,7 +332,7 @@ export const StaggeredMenu = ({
         </div>
 
         {/* Toggle button — always pointer-events-auto */}
-        <header className="absolute top-0 right-0 flex items-center p-5 sm:p-6 bg-transparent pointer-events-none z-20">
+        <header className="absolute top-0 right-0 flex items-center p-6 sm:p-6 bg-transparent pointer-events-none z-20">
           <button
             ref={toggleBtnRef}
             className="sm-toggle relative inline-flex items-center gap-[0.3rem] bg-transparent border-0 cursor-pointer font-medium leading-none overflow-visible pointer-events-auto"
@@ -347,13 +347,13 @@ export const StaggeredMenu = ({
               className="sm-toggle-textWrap relative inline-block h-[1em] overflow-hidden whitespace-nowrap mr-2"
               aria-hidden="true"
             >
-              <span ref={textInnerRef} className="sm-toggle-textInner flex flex-col leading-none text-sm tracking-wide">
+              <span ref={textInnerRef} className="sm-toggle-textInner flex flex-col leading-none text-base sm:text-sm tracking-wider font-bold uppercase">
                 {textLines.map((l, i) => (
                   <span className="sm-toggle-line block h-[1em] leading-none" key={i}>{l}</span>
                 ))}
               </span>
             </span>
-            <span ref={iconRef} className="sm-icon relative w-[18px] h-[14px] shrink-0 inline-flex items-center justify-center will-change-transform" aria-hidden="true">
+            <span ref={iconRef} className="sm-icon relative w-[24px] h-[18px] sm:w-[18px] sm:h-[14px] shrink-0 inline-flex items-center justify-center will-change-transform" aria-hidden="true">
               <span ref={line1Ref} className="absolute left-0 w-full h-[2px] bg-current rounded-[2px] will-change-transform" />
               <span ref={line2Ref} className="absolute left-0 w-full h-[2px] bg-current rounded-[2px] will-change-transform" />
               <span ref={line3Ref} className="absolute left-0 w-full h-[2px] bg-current rounded-[2px] will-change-transform" />
