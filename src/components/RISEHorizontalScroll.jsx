@@ -81,23 +81,15 @@ export function RISEHorizontalScroll() {
   const sectionRef = useRef(null);
   const trackRef   = useRef(null);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [isMobile,      setIsMobile]      = useState(false);
 
   useEffect(() => {
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const mobileQuery = window.matchMedia("(max-width: 767px)");
-
     setReducedMotion(motionQuery.matches);
-    setIsMobile(mobileQuery.matches);
 
     const onMotion = (e) => setReducedMotion(e.matches);
-    const onMobile = (e) => setIsMobile(e.matches);
-
     motionQuery.addEventListener("change", onMotion);
-    mobileQuery.addEventListener("change", onMobile);
     return () => {
       motionQuery.removeEventListener("change", onMotion);
-      mobileQuery.removeEventListener("change", onMobile);
     };
   }, []);
 
@@ -110,8 +102,8 @@ export function RISEHorizontalScroll() {
   // 4 panels → track is 400vw wide, must travel -300vw = -75% of its own width
   const x = useTransform(scrollYProgress, [0, 1], ["0%", "-75%"]);
 
-  /* ── Mobile / reduced-motion fallback ────────────────────────────────────── */
-  if (reducedMotion || isMobile) {
+  /* ── Reduced-motion fallback ─────────────────────────────────────────────── */
+  if (reducedMotion) {
     return (
       <section className="relative w-full py-16" aria-label="RISE journey">
         <div className="page-container flex flex-col gap-12">
