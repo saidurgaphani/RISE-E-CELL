@@ -370,7 +370,7 @@ export const StaggeredMenu = ({
         >
           <div className="sm-panel-inner flex-1 flex flex-col justify-between gap-3 sm:gap-5 min-h-0">
             <ul
-              className="sm-panel-list list-none m-0 p-0 flex flex-col gap-1 sm:gap-2"
+              className="sm-panel-list list-none m-0 p-0 flex flex-col gap-3 sm:gap-4"
               role="list"
               data-numbering={displayItemNumbering || undefined}
             >
