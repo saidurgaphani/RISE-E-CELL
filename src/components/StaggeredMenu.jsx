@@ -365,7 +365,7 @@ export const StaggeredMenu = ({
         <aside
           id="staggered-menu-panel"
           ref={panelRef}
-          className="absolute top-0 right-0 h-full bg-[#EEE9DC] flex flex-col p-[4rem_1.5rem_1.5rem_1.5rem] sm:p-[6rem_2rem_2rem_2rem] overflow-y-auto z-10 pointer-events-auto"
+          className="absolute top-0 right-0 h-full bg-[#EEE9DC] flex flex-col p-[5rem_1.5rem_2rem_1.5rem] sm:p-[6rem_2rem_2rem_2rem] overflow-y-auto z-10 pointer-events-auto"
           aria-hidden={!open}
         >
           <div className="sm-panel-inner flex-1 flex flex-col gap-5">
@@ -378,7 +378,7 @@ export const StaggeredMenu = ({
                 items.map((it, idx) => (
                   <li className="sm-panel-itemWrap relative overflow-hidden leading-none" key={it.label + idx}>
                     <a
-                      className="sm-panel-item relative text-[#080808] font-bold text-[1.8rem] sm:text-[3.5rem] cursor-pointer leading-none tracking-[-1.5px] uppercase transition-colors duration-150 ease-linear inline-block no-underline pr-[1.4em]"
+                      className="sm-panel-item relative text-[#080808] font-bold text-[2.5rem] sm:text-[3.5rem] cursor-pointer leading-none tracking-[-1.5px] uppercase transition-colors duration-150 ease-linear inline-block no-underline pr-[1.4em]"
                       href={it.link}
                       aria-label={it.ariaLabel}
                       data-index={idx + 1}
