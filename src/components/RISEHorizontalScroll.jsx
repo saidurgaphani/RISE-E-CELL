@@ -1,5 +1,5 @@
-import React, { useRef, useState, useEffect, useCallback } from "react";
-import { motion, useScroll, useTransform, useMotionValue, useSpring, animate } from "framer-motion";
+import React, { useRef, useState, useEffect } from "react";
+import { motion, useScroll, useTransform } from "framer-motion";
 
 const riseJourneyPanels = [
   {
@@ -84,10 +84,6 @@ export function RISEHorizontalScroll() {
   const [isMobile,      setIsMobile]      = useState(false);
   const [activePanel,   setActivePanel]   = useState(0);
 
-  // For mobile touch/swipe tracking
-  const dragX = useMotionValue(0);
-  const springX = useSpring(dragX, { stiffness: 300, damping: 40 });
-
   useEffect(() => {
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     const mobileQuery = window.matchMedia("(max-width: 767px)");
@@ -115,31 +111,57 @@ export function RISEHorizontalScroll() {
   // 4 panels → track is 400vw wide, must travel -300vw = -75% of its own width
   const x = useTransform(scrollYProgress, [0, 1], ["0%", "-75%"]);
 
-  // Snap to nearest panel on mobile after drag ends
-  const snapToPanel = useCallback((_, info) => {
-    const vw = window.innerWidth;
-    const currentX = dragX.get();
-    const velocity = info.velocity.x;
-
-    // Determine direction from velocity
-    let target = activePanel;
-    if (velocity < -300 && activePanel < riseJourneyPanels.length - 1) {
-      target = activePanel + 1;
-    } else if (velocity > 300 && activePanel > 0) {
-      target = activePanel - 1;
-    } else {
-      // Snap to nearest based on position
-      target = Math.round(Math.abs(currentX) / vw);
-      target = Math.max(0, Math.min(target, riseJourneyPanels.length - 1));
-    }
-
-    setActivePanel(target);
-    animate(dragX, -target * vw, {
-      type: "spring",
-      stiffness: 300,
-      damping: 40,
+  // Track active panel index from scroll progress (for dot indicators on mobile)
+  useEffect(() => {
+    if (!isMobile) return;
+    const unsubscribe = scrollYProgress.on("change", (v) => {
+      const panelIndex = Math.round(v * (riseJourneyPanels.length - 1));
+      setActivePanel(Math.max(0, Math.min(panelIndex, riseJourneyPanels.length - 1)));
     });
-  }, [activePanel, dragX]);
+    return unsubscribe;
+  }, [isMobile, scrollYProgress]);
+
+  // Convert horizontal swipes to vertical scroll on mobile (so swiping left/right also navigates)
+  useEffect(() => {
+    if (!isMobile) return;
+    const section = sectionRef.current;
+    if (!section) return;
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let isHorizontalSwipe = false;
+
+    const onTouchStart = (e) => {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      isHorizontalSwipe = false;
+    };
+
+    const onTouchMove = (e) => {
+      const dx = e.touches[0].clientX - touchStartX;
+      const dy = e.touches[0].clientY - touchStartY;
+
+      // Determine gesture direction on first significant movement
+      if (!isHorizontalSwipe && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        isHorizontalSwipe = true;
+      }
+
+      if (isHorizontalSwipe) {
+        e.preventDefault();
+        // Convert horizontal drag to vertical scroll (inverted: swipe left = scroll down)
+        window.scrollBy(0, -dx * 0.8);
+        touchStartX = e.touches[0].clientX;
+      }
+    };
+
+    section.addEventListener("touchstart", onTouchStart, { passive: true });
+    section.addEventListener("touchmove", onTouchMove, { passive: false });
+
+    return () => {
+      section.removeEventListener("touchstart", onTouchStart);
+      section.removeEventListener("touchmove", onTouchMove);
+    };
+  }, [isMobile]);
 
   /* ── Reduced-motion fallback ─────────────────────────────────────────────── */
   if (reducedMotion) {
@@ -186,109 +208,7 @@ export function RISEHorizontalScroll() {
     );
   }
 
-  /* ── Mobile: swipeable horizontal track ───────────────────────────────────── */
-  if (isMobile) {
-    return (
-      <section className="relative w-full" aria-label="RISE journey">
-        <div className="relative h-[100svh] w-full overflow-hidden">
-          <motion.ul
-            ref={trackRef}
-            style={{ x: springX }}
-            drag="x"
-            dragConstraints={{
-              left: -(riseJourneyPanels.length - 1) * (typeof window !== "undefined" ? window.innerWidth : 375),
-              right: 0,
-            }}
-            dragElastic={0.15}
-            onDragEnd={snapToPanel}
-            className="flex h-full touch-pan-y cursor-grab active:cursor-grabbing"
-            style={{ x: springX, width: `${riseJourneyPanels.length * 100}vw` }}
-          >
-            {riseJourneyPanels.map((panel) => (
-              <li
-                key={panel.id}
-                data-horizontal-panel
-                className="relative flex h-full w-[100vw] flex-shrink-0 items-center justify-center overflow-hidden"
-                style={{
-                  backgroundColor: panel.background,
-                  color: panel.foreground,
-                }}
-              >
-                {/* Ambient watermark */}
-                <span
-                  className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 select-none text-[28vw] font-extrabold uppercase leading-none tracking-tighter opacity-[0.035]"
-                  style={{ color: panel.foreground }}
-                >
-                  {panel.title.split(" ")[0]}
-                </span>
-
-                <div className="page-container relative z-10 flex h-full w-full flex-col justify-between py-10">
-                  {/* Top bar */}
-                  <div
-                    className="flex items-center justify-between border-b pb-3"
-                    style={{ borderColor: panel.border }}
-                  >
-                    <span
-                      className="text-xs font-semibold uppercase tracking-[0.2em]"
-                      style={{ color: panel.accent }}
-                    >
-                      {panel.index} — {panel.label}
-                    </span>
-                  </div>
-
-                  {/* Body */}
-                  <div className="flex flex-col gap-4 my-auto">
-                    <div className="flex flex-col gap-3">
-                      <h2 className="text-[clamp(2rem,8vw,3rem)] font-bold uppercase leading-[0.92] tracking-[-0.04em]">
-                        {panel.title}
-                      </h2>
-                      <p
-                        className="text-[clamp(0.95rem,3.5vw,1.25rem)] font-semibold leading-[1.35]"
-                        style={{ color: panel.accent }}
-                      >
-                        {panel.phrase}
-                      </p>
-                      <p className="text-[clamp(0.85rem,3vw,1rem)] font-normal leading-[1.5] opacity-80">
-                        {panel.description}
-                      </p>
-                    </div>
-
-                    <div className="h-[180px] sm:h-[220px] w-full">
-                      <PanelImage panel={panel} />
-                    </div>
-                  </div>
-
-                  {/* Footer bar with dot indicators */}
-                  <div
-                    className="flex items-center justify-between border-t pt-3 text-xs opacity-60"
-                    style={{ borderColor: panel.border }}
-                  >
-                    <div className="flex items-center gap-2">
-                      {riseJourneyPanels.map((_, i) => (
-                        <span
-                          key={i}
-                          className="block rounded-full transition-all duration-300"
-                          style={{
-                            width: i === activePanel ? 16 : 6,
-                            height: 6,
-                            backgroundColor: i === activePanel ? panel.accent : panel.foreground,
-                            opacity: i === activePanel ? 1 : 0.3,
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <span>Swipe to explore</span>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </motion.ul>
-        </div>
-      </section>
-    );
-  }
-
-  /* ── Desktop horizontal track ─────────────────────────────────────────────── */
+  /* ── Scroll-driven horizontal track (desktop + mobile) ───────────────────── */
   return (
     // Tall section creates the scroll budget: one screen per panel
     <section
@@ -364,10 +284,26 @@ export function RISEHorizontalScroll() {
 
                 {/* Footer bar */}
                 <div
-                  className="flex items-center justify-end border-t pt-4 text-xs opacity-60"
+                  className="flex items-center justify-between border-t pt-4 text-xs opacity-60"
                   style={{ borderColor: panel.border }}
                 >
-                  {/* <span>Narsimha Reddy Engineering College</span> */}
+                  {/* Mobile dot indicators */}
+                  {isMobile && (
+                    <div className="flex items-center gap-2">
+                      {riseJourneyPanels.map((_, i) => (
+                        <span
+                          key={i}
+                          className="block rounded-full transition-all duration-300"
+                          style={{
+                            width: i === activePanel ? 16 : 6,
+                            height: 6,
+                            backgroundColor: i === activePanel ? panel.accent : panel.foreground,
+                            opacity: i === activePanel ? 1 : 0.3,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
                   <span>Research • Innovation • Startups • Entrepreneurship</span>
                 </div>
               </div>
