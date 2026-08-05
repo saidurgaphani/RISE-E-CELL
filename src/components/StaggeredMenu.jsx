@@ -312,7 +312,7 @@ export const StaggeredMenu = ({
 
   /* ── render ──────────────────────────────────────────────────────────────── */
   return (
-    <div className="sm-scope fixed top-0 left-0 w-screen h-screen overflow-hidden z-50 pointer-events-none">
+    <div className="sm-scope fixed top-0 left-0 w-screen h-[100svh] overflow-hidden z-50 pointer-events-none">
       <div
         className={(className ? className + ' ' : '') + 'staggered-menu-wrapper pointer-events-none relative w-full h-full'}
         style={accentColor ? { '--sm-accent': accentColor } : undefined}
@@ -365,12 +365,12 @@ export const StaggeredMenu = ({
         <aside
           id="staggered-menu-panel"
           ref={panelRef}
-          className="absolute top-0 right-0 h-full bg-[#EEE9DC] flex flex-col p-[5rem_1.5rem_2rem_1.5rem] sm:p-[6rem_2rem_2rem_2rem] overflow-y-auto z-10 pointer-events-auto"
+          className="absolute top-0 right-0 h-[100svh] bg-[#EEE9DC] flex flex-col p-[4rem_1.5rem_1.5rem_1.5rem] sm:p-[6rem_2rem_2rem_2rem] overflow-hidden z-10 pointer-events-auto"
           aria-hidden={!open}
         >
-          <div className="sm-panel-inner flex-1 flex flex-col gap-5">
+          <div className="sm-panel-inner flex-1 flex flex-col justify-between gap-3 sm:gap-5 min-h-0">
             <ul
-              className="sm-panel-list list-none m-0 p-0 flex flex-col gap-2"
+              className="sm-panel-list list-none m-0 p-0 flex flex-col gap-1 sm:gap-2"
               role="list"
               data-numbering={displayItemNumbering || undefined}
             >
@@ -378,7 +378,7 @@ export const StaggeredMenu = ({
                 items.map((it, idx) => (
                   <li className="sm-panel-itemWrap relative overflow-hidden leading-none" key={it.label + idx}>
                     <a
-                      className="sm-panel-item relative text-[#080808] font-bold text-[2.5rem] sm:text-[3.5rem] cursor-pointer leading-none tracking-[-1.5px] uppercase transition-colors duration-150 ease-linear inline-block no-underline pr-[1.4em]"
+                      className="sm-panel-item relative text-[#080808] font-bold text-[clamp(1.5rem,7vw,2.5rem)] sm:text-[3.5rem] cursor-pointer leading-none tracking-[-1.5px] uppercase transition-colors duration-150 ease-linear inline-block no-underline pr-[1.4em]"
                       href={it.link}
                       aria-label={it.ariaLabel}
                       data-index={idx + 1}
@@ -400,7 +400,7 @@ export const StaggeredMenu = ({
             </ul>
 
             {displaySocials && socialItems && socialItems.length > 0 && (
-              <div className="sm-socials mt-auto pt-8 flex flex-col gap-3" aria-label="Social links">
+              <div className="sm-socials mt-auto pt-4 sm:pt-8 flex flex-col gap-2 sm:gap-3" aria-label="Social links">
                 <h3 className="sm-socials-title m-0 text-sm font-semibold uppercase tracking-widest" style={{ color: accentColor }}>Connect</h3>
                 <ul className="sm-socials-list list-none m-0 p-0 flex flex-row items-center gap-4 flex-wrap" role="list">
                   {socialItems.map((s, i) => (
