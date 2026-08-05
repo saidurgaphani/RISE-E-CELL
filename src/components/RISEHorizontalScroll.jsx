@@ -149,7 +149,7 @@ export function RISEHorizontalScroll() {
       if (isHorizontalSwipe) {
         e.preventDefault();
         // Convert horizontal drag to vertical scroll (inverted: swipe left = scroll down)
-        window.scrollBy(0, -dx * 0.8);
+        window.scrollBy(0, -dx * 2.5);
         touchStartX = e.touches[0].clientX;
       }
     };
