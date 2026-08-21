@@ -69,11 +69,23 @@ export default function EventsPage() {
         {/* ========================================================================= */}
         <section aria-label="Featured Event" className="pt-2 sm:pt-6">
           <PageReveal className="space-y-6 sm:space-y-8">
-            {/* Header Eyebrow & Title */}
+            {/* Header Title with Link Logo */}
             <div className="space-y-2 sm:space-y-4 max-w-4xl">
-              <h1 className="text-[clamp(2.25rem,6vw,4.8rem)] font-extrabold uppercase tracking-tight leading-[0.95] text-[#EEE9DC]">
-                Eureka! <span className="text-[#C8A15A]">2K26</span>
-              </h1>
+              <div className="flex items-center gap-3.5 sm:gap-5 flex-wrap">
+                <h1 className="text-[clamp(2.25rem,6vw,4.8rem)] font-extrabold uppercase tracking-tight leading-[0.95] text-[#EEE9DC]">
+                  Eureka! <span className="text-[#C8A15A]">2K26</span>
+                </h1>
+                <a
+                  href="https://risexeureka.vercel.app"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Visit RISExEureka Portal (https://risexeureka.vercel.app)"
+                  aria-label="Visit RISExEureka Portal"
+                  className="inline-flex items-center justify-center p-2.5 sm:p-3.5 rounded-full bg-[#141414] border border-[#C8A15A]/40 text-[#C8A15A] hover:bg-[#C8A15A] hover:text-[#080808] hover:scale-110 active:scale-95 transition-all shadow-lg shadow-[#C8A15A]/15 group"
+                >
+                  <ExternalLink className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:scale-110" />
+                </a>
+              </div>
               <p className="text-[#AAA394] text-sm sm:text-lg md:text-xl font-normal leading-relaxed">
                 Startup Pitching Competition | <span className="text-[#EEE9DC] font-semibold">RISE E-CELL × IIT Bombay × NRCM</span>
               </p>
