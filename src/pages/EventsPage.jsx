@@ -81,9 +81,9 @@ export default function EventsPage() {
                   rel="noopener noreferrer"
                   title="Visit RISExEureka Portal (https://risexeureka.vercel.app)"
                   aria-label="Visit RISExEureka Portal"
-                  className="inline-flex items-center justify-center p-2.5 sm:p-3.5 rounded-full bg-[#141414] border border-[#C8A15A]/40 text-[#C8A15A] hover:bg-[#C8A15A] hover:text-[#080808] hover:scale-110 active:scale-95 transition-all shadow-lg shadow-[#C8A15A]/15 group"
+                  className="inline-flex items-center justify-center text-[#C8A15A] hover:text-[#EEE9DC] transition-all hover:scale-110 active:scale-95 group ml-1"
                 >
-                  <ExternalLink className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:scale-110" />
+                  <ExternalLink className="w-6 h-6 sm:w-8 sm:h-8 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </a>
               </div>
               <p className="text-[#AAA394] text-sm sm:text-lg md:text-xl font-normal leading-relaxed">
