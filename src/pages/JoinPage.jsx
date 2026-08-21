@@ -1,13 +1,135 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import RISECinematicFooter from '../components/RISECinematicFooter';
 import Beams from "../components/Beams";
 import { PageReveal, ScrollReveal, Parallax } from "../components/ui/motion-system";
+import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 export function JoinPage() {
+  const [formData, setFormData] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    branchYear: '',
+    interest: '',
+    message: '',
+  });
+
+  const [otherInterest, setOtherInterest] = useState('');
+  const [status, setStatus] = useState('idle'); // 'idle' | 'submitting' | 'success' | 'error'
+  const [errorMsg, setErrorMsg] = useState('');
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  const handleChange = (e) => {
+    const { id, value } = e.target;
+
+    if (id === 'phone') {
+      // Strictly allow only numbers and max 10 digits
+      const digitsOnly = value.replace(/\D/g, '').slice(0, 10);
+      setFormData((prev) => ({ ...prev, phone: digitsOnly }));
+    } else {
+      setFormData((prev) => ({ ...prev, [id]: value }));
+    }
+
+    if (status === 'error') {
+      setStatus('idle');
+      setErrorMsg('');
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    // 1. Basic Required Validation
+    if (
+      !formData.firstName.trim() ||
+      !formData.email.trim() ||
+      !formData.phone.trim() ||
+      !formData.branchYear.trim() ||
+      !formData.interest ||
+      !formData.message.trim()
+    ) {
+      setErrorMsg('Please fill in all mandatory fields.');
+      setStatus('error');
+      return;
+    }
+
+    // 2. Email Validation: only @gmail.com and @nrcmec.org
+    const emailLower = formData.email.trim().toLowerCase();
+    const isAllowedEmail = emailLower.endsWith('@gmail.com') || emailLower.endsWith('@nrcmec.org');
+    if (!isAllowedEmail) {
+      setErrorMsg('Only @gmail.com and @nrcmec.org email addresses are allowed.');
+      setStatus('error');
+      return;
+    }
+
+    // 3. Phone Validation: Exactly 10 digits
+    if (formData.phone.length !== 10) {
+      setErrorMsg('Please enter a valid 10-digit phone number (numbers only).');
+      setStatus('error');
+      return;
+    }
+
+    // 4. Area of Interest Custom Value Check
+    const finalInterest = formData.interest === 'Other' ? otherInterest.trim() : formData.interest;
+    if (formData.interest === 'Other' && !finalInterest) {
+      setErrorMsg('Please specify your area of interest.');
+      setStatus('error');
+      return;
+    }
+
+    const scriptUrl = import.meta.env.VITE_JOIN_FORM_SCRIPT_URL;
+
+    if (!scriptUrl) {
+      setErrorMsg('Google Apps Script URL is not configured yet in .env (VITE_JOIN_FORM_SCRIPT_URL).');
+      setStatus('error');
+      return;
+    }
+
+    setStatus('submitting');
+    setErrorMsg('');
+
+    try {
+      // POST with text/plain prevents Google Apps Script CORS redirect errors
+      const response = await fetch(scriptUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify({
+          ...formData,
+          interest: finalInterest,
+          submittedAt: new Date().toLocaleString(),
+        }),
+      });
+
+      const result = await response.json().catch(() => ({ status: 'success' }));
+
+      if (result && result.status === 'error') {
+        throw new Error(result.message || 'Submission was not recorded.');
+      }
+
+      setStatus('success');
+      setFormData({
+        firstName: '',
+        lastName: '',
+        email: '',
+        phone: '',
+        branchYear: '',
+        interest: '',
+        message: '',
+      });
+      setOtherInterest('');
+    } catch (err) {
+      console.error('Google Apps Script submission error:', err);
+      setErrorMsg(err.message || 'Failed to submit application. Please try again or check your internet connection.');
+      setStatus('error');
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#080808] text-[#EEE9DC] font-sans antialiased selection:bg-[#C8A15A] selection:text-black flex flex-col justify-between">
@@ -73,92 +195,177 @@ export function JoinPage() {
           {/* Right Column: Form */}
           <div className="flex flex-col justify-start md:pl-12 lg:pl-16">
             <PageReveal delay={0.2} staggerDelay={0.1}>
-              <form className="space-y-6 w-full max-w-md mx-auto md:mx-0" onSubmit={(e) => e.preventDefault()}>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <label htmlFor="firstName" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">First Name</label>
-                    <input 
-                      type="text" 
-                      id="firstName" 
-                      placeholder="First Name"
-                      className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all"
-                    />
+              {status === 'success' ? (
+                <div className="p-8 sm:p-10 rounded-2xl bg-[#121212] border border-[#C8A15A]/40 shadow-2xl space-y-5 text-center flex flex-col items-center">
+                  <div className="w-16 h-16 rounded-full bg-[#C8A15A]/15 border border-[#C8A15A] flex items-center justify-center text-[#C8A15A]">
+                    <CheckCircle2 className="w-8 h-8" />
                   </div>
-                  <div className="space-y-2">
-                    <label htmlFor="lastName" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">Last Name</label>
-                    <input 
-                      type="text" 
-                      id="lastName" 
-                      placeholder="Last Name"
-                      className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all"
-                    />
-                  </div>
+                  <h3 className="text-2xl font-extrabold uppercase tracking-tight text-[#EEE9DC]">
+                    Application Submitted!
+                  </h3>
+                  <p className="text-sm text-[#AAA394] max-w-sm leading-relaxed">
+                    Thank you for applying to RISE. Our team will review your application and contact you via email or phone regarding the next onboarding steps.
+                  </p>
                 </div>
-                
-                <div className="space-y-2">
-                  <label htmlFor="email" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">Email</label>
-                  <input 
-                    type="email" 
-                    id="email" 
-                    placeholder="Email"
-                    className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all"
-                  />
-                </div>
+              ) : (
+                <form className="space-y-6 w-full max-w-md mx-auto md:mx-0" onSubmit={handleSubmit}>
+                  {errorMsg && (
+                    <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 flex items-start gap-3 text-red-200 text-xs">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
+                      <span>{errorMsg}</span>
+                    </div>
+                  )}
 
-                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <label htmlFor="firstName" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">
+                        First Name <span className="text-[#C8A15A]">*</span>
+                      </label>
+                      <input 
+                        type="text" 
+                        id="firstName" 
+                        required
+                        value={formData.firstName}
+                        onChange={handleChange}
+                        placeholder="First Name"
+                        className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="lastName" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">
+                        Last Name
+                      </label>
+                      <input 
+                        type="text" 
+                        id="lastName" 
+                        value={formData.lastName}
+                        onChange={handleChange}
+                        placeholder="Last Name"
+                        className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all"
+                      />
+                    </div>
+                  </div>
+                  
                   <div className="space-y-2">
-                    <label htmlFor="phone" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">Phone Number</label>
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="email" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">
+                        Email <span className="text-[#C8A15A]">*</span>
+                      </label>
+                      <span className="text-[10px] text-[#AAA394]">@gmail.com or @nrcmec.org</span>
+                    </div>
                     <input 
-                      type="tel" 
-                      id="phone" 
-                      placeholder="Phone"
+                      type="email" 
+                      id="email" 
+                      required
+                      value={formData.email}
+                      onChange={handleChange}
+                      placeholder="student@gmail.com"
                       className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all"
                     />
                   </div>
-                  <div className="space-y-2">
-                    <label htmlFor="branchYear" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">Branch & Year</label>
-                    <input 
-                      type="text" 
-                      id="branchYear" 
-                      placeholder="e.g. CSE - 2nd Year"
-                      className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all"
-                    />
-                  </div>
-                </div>
 
-                <div className="space-y-2">
-                  <label htmlFor="interest" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">Area of Interest</label>
-                  <select 
-                    id="interest" 
-                    defaultValue=""
-                    className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-[#AAA394] focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all appearance-none"
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <label htmlFor="phone" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">
+                        Phone (10-Digit) <span className="text-[#C8A15A]">*</span>
+                      </label>
+                      <input 
+                        type="tel" 
+                        id="phone" 
+                        required
+                        maxLength={10}
+                        inputMode="numeric"
+                        pattern="[0-9]{10}"
+                        value={formData.phone}
+                        onChange={handleChange}
+                        placeholder="9876543210"
+                        className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all font-mono"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="branchYear" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">
+                        Branch &amp; Year <span className="text-[#C8A15A]">*</span>
+                      </label>
+                      <input 
+                        type="text" 
+                        id="branchYear" 
+                        required
+                        value={formData.branchYear}
+                        onChange={handleChange}
+                        placeholder="e.g. CSE - 2nd Year"
+                        className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="interest" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">
+                      Area of Interest <span className="text-[#C8A15A]">*</span>
+                    </label>
+                    <select 
+                      id="interest" 
+                      required
+                      value={formData.interest}
+                      onChange={handleChange}
+                      className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-[#EEE9DC] focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all appearance-none"
+                    >
+                      <option value="" disabled className="bg-[#101010] text-[#AAA394]">Select an area</option>
+                      <option value="Web Development" className="bg-[#101010] text-white">Web Development</option>
+                      <option value="Artificial Intelligence & ML" className="bg-[#101010] text-white">Artificial Intelligence &amp; ML</option>
+                      <option value="Robotics & IoT" className="bg-[#101010] text-white">Robotics &amp; IoT</option>
+                      <option value="UI/UX Design" className="bg-[#101010] text-white">UI/UX Design</option>
+                      <option value="Marketing & Management" className="bg-[#101010] text-white">Marketing &amp; Management</option>
+                      <option value="Research & Patents" className="bg-[#101010] text-white">Research &amp; Patents</option>
+                      <option value="Startup Incubation" className="bg-[#101010] text-white">Startup Incubation</option>
+                      <option value="Other" className="bg-[#101010] text-[#C8A15A] font-semibold">Other (Specify below)</option>
+                    </select>
+
+                    {formData.interest === 'Other' && (
+                      <div className="pt-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                        <input 
+                          type="text" 
+                          id="otherInterest" 
+                          required
+                          value={otherInterest}
+                          onChange={(e) => setOtherInterest(e.target.value)}
+                          placeholder="Please specify your area of interest (e.g. Cybersecurity, Blockchain...)"
+                          className="w-full bg-[#141414] border border-[#C8A15A]/40 rounded-xl px-4 py-3 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A] transition-all"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="message" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">
+                      Why do you want to join RISE? <span className="text-[#C8A15A]">*</span>
+                    </label>
+                    <textarea 
+                      id="message" 
+                      rows="4"
+                      required
+                      value={formData.message}
+                      onChange={handleChange}
+                      placeholder="Share your goals, previous projects, or what you want to build with RISE."
+                      className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all resize-none"
+                    ></textarea>
+                  </div>
+
+                  <button 
+                    type="submit"
+                    disabled={status === 'submitting'}
+                    className="w-full py-4 mt-4 rounded-xl bg-[#C8A15A] text-[#080808] font-bold text-xs tracking-widest uppercase hover:bg-[#d4af37] hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none transition-all shadow-lg shadow-[#C8A15A]/20 flex items-center justify-center gap-2"
                   >
-                    <option value="" disabled>Select an area</option>
-                    <option value="web">Web Development</option>
-                    <option value="ai">Artificial Intelligence & ML</option>
-                    <option value="robotics">Robotics & IoT</option>
-                    <option value="design">UI/UX Design</option>
-                    <option value="marketing">Marketing & Management</option>
-                  </select>
-                </div>
-
-                <div className="space-y-2">
-                  <label htmlFor="message" className="text-xs font-bold tracking-widest uppercase text-[#EEE9DC]">Why do you want to join RISE?</label>
-                  <textarea 
-                    id="message" 
-                    rows="4"
-                    placeholder="Type your message here."
-                    className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-white placeholder:text-[#AAA394]/50 focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all resize-none"
-                  ></textarea>
-                </div>
-
-                <button 
-                  type="button"
-                  className="w-full py-4 mt-4 rounded-xl bg-[#C8A15A] text-[#080808] font-bold text-xs tracking-widest uppercase hover:bg-[#d4af37] hover:scale-[1.01] active:scale-[0.99] transition-all shadow-lg shadow-[#C8A15A]/20"
-                >
-                  Submit Application
-                </button>
-              </form>
+                    {status === 'submitting' ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Submitting Application...</span>
+                      </>
+                    ) : (
+                      <span>Submit Application</span>
+                    )}
+                  </button>
+                </form>
+              )}
             </PageReveal>
           </div>
         </div>

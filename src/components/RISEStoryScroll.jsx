@@ -333,8 +333,8 @@ function renderSections() {
 
         <div className="my-[clamp(1rem,1.8vw,2.25rem)] border-none border-t border-[#EEE9DC]/20" />
 
-        {/* 3 cols x 2 rows grid with 40-56px gaps */}
-        <div className="grid grid-cols-1 gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 md:gap-x-12 md:gap-y-8">
+        {/* 4 items across 4 columns (2-3 on mobile) */}
+        <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4 md:gap-x-10 md:gap-y-6">
           <div>
             <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
               Research
@@ -347,7 +347,7 @@ function renderSections() {
             <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
               Innovation
             </h3>
-            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.2rem)] leading-[1.5] opacity-75">
+            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-75">
               Transform observations and ideas into practical solutions through experimentation and iteration.
             </p>
           </div>
@@ -359,23 +359,7 @@ function renderSections() {
               Learn how promising solutions can become structured, sustainable, and impactful ventures.
             </p>
           </div>
-          <div>
-            <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
-              Workshops
-            </h3>
-            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-75">
-              Hands-on sessions designed to build practical skills, entrepreneurial thinking, and confidence.
-            </p>
-          </div>
-          <div>
-            <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
-              Hackathons
-            </h3>
-            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-75">
-              Collaborative challenges where students solve real problems under focused time constraints.
-            </p>
-          </div>
-          <div>
+          <div className="hidden sm:block">
             <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
               Community
             </h3>
@@ -439,8 +423,8 @@ function renderSections() {
 
         <div className="my-[clamp(1rem,1.8vw,2.25rem)] border-none border-t border-black/20" />
 
-        {/* 3 cols x 2 rows grid with 40-56px gaps */}
-        <div className="grid grid-cols-1 gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 md:gap-x-12 md:gap-y-8">
+        {/* 4 items across 4 columns (2-3 on mobile) */}
+        <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4 md:gap-x-10 md:gap-y-6">
           <div>
             <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
               01 — Discover
@@ -465,28 +449,12 @@ function renderSections() {
               Gather feedback, refine assumptions, and understand whether a solution creates real value.
             </p>
           </div>
-          <div>
+          <div className="hidden sm:block">
             <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
               04 — Build
             </h3>
             <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-75">
               Turn validated ideas into stronger prototypes, projects, or early-stage ventures.
-            </p>
-          </div>
-          <div>
-            <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
-              05 — Present
-            </h3>
-            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-75">
-              Communicate ideas clearly through demonstrations, pitches, exhibitions, and competitions.
-            </p>
-          </div>
-          <div>
-            <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
-              06 — Grow
-            </h3>
-            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-75">
-              Develop leadership, teamwork, technical confidence, and an entrepreneurial mindset.
             </p>
           </div>
         </div>
@@ -539,8 +507,8 @@ function renderSections() {
 
         <div className="my-[clamp(1rem,1.8vw,2.25rem)] border-none border-t border-black/25" />
 
-        {/* 3 cols x 2 rows grid with 40-56px gaps */}
-        <div className="grid grid-cols-1 gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 md:gap-x-12 md:gap-y-8">
+        {/* 4 items across 4 columns (2-3 on mobile) */}
+        <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4 md:gap-x-10 md:gap-y-6">
           <div>
             <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
               Research Culture
@@ -553,36 +521,20 @@ function renderSections() {
             <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
               Innovation Mindset
             </h3>
-            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.2rem)] leading-[1.5] opacity-80">
+            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-80">
               Make experimentation, creative problem-solving, and iteration part of everyday student life.
             </p>
           </div>
           <div>
-            <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-80">
+            <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
               Startup Thinking
             </h3>
             <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-80">
               Help students understand value, users, sustainability, execution, and responsible growth.
             </p>
           </div>
-          <div>
+          <div className="hidden sm:block">
             <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
-              Open Participation
-            </h3>
-            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-80">
-              Students from every discipline should feel welcome to contribute, collaborate, and learn.
-            </p>
-          </div>
-          <div>
-            <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.2rem)] font-semibold uppercase tracking-[0.08em]">
-              Practical Exposure
-            </h3>
-            <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.2rem)] leading-[1.5] opacity-80">
-              Programs should connect theory with projects, challenges, events, and real-world problem solving.
-            </p>
-          </div>
-          <div>
-            <h3 className="mb-2.5 text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-80">
               Long-Term Impact
             </h3>
             <p className="max-w-[32ch] text-[clamp(0.95rem,1.1vw,1.1rem)] leading-[1.5] opacity-80">
