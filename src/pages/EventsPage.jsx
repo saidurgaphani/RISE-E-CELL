@@ -94,45 +94,45 @@ export default function EventsPage() {
               />
             </div>
 
-            {/* Quick Meta Cards Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-              <div className="p-5 rounded-2xl bg-[#101010] border border-white/[0.08] flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-[#C8A15A]/15 border border-[#C8A15A]/30 flex items-center justify-center text-[#C8A15A] shrink-0">
-                  <Calendar className="w-5 h-5" />
+            {/* Quick Meta Cards Bar (2x2 on mobile, 4 columns on desktop) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-2">
+              <div className="p-3.5 sm:p-5 rounded-2xl bg-[#101010] border border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4">
+                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-[#C8A15A]/15 border border-[#C8A15A]/30 flex items-center justify-center text-[#C8A15A] shrink-0">
+                  <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#AAA394]">Last Date to Register</span>
-                  <p className="text-sm font-extrabold text-[#EEE9DC]">23rd August 2026</p>
+                  <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-[#AAA394] block leading-tight">Last Date</span>
+                  <p className="text-xs sm:text-sm font-extrabold text-[#EEE9DC] mt-0.5">23 Aug 2026</p>
                 </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-[#101010] border border-white/[0.08] flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-[#C8A15A]/15 border border-[#C8A15A]/30 flex items-center justify-center text-[#C8A15A] shrink-0">
-                  <MapPin className="w-5 h-5" />
+              <div className="p-3.5 sm:p-5 rounded-2xl bg-[#101010] border border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4">
+                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-[#C8A15A]/15 border border-[#C8A15A]/30 flex items-center justify-center text-[#C8A15A] shrink-0">
+                  <MapPin className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#AAA394]">Venue</span>
-                  <p className="text-sm font-extrabold text-[#EEE9DC]">NRCM IT Park</p>
+                  <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-[#AAA394] block leading-tight">Venue</span>
+                  <p className="text-xs sm:text-sm font-extrabold text-[#EEE9DC] mt-0.5">NRCM IT Park</p>
                 </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-[#101010] border border-white/[0.08] flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-[#C8A15A]/15 border border-[#C8A15A]/30 flex items-center justify-center text-[#C8A15A] shrink-0">
-                  <Trophy className="w-5 h-5" />
+              <div className="p-3.5 sm:p-5 rounded-2xl bg-[#101010] border border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4">
+                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-[#C8A15A]/15 border border-[#C8A15A]/30 flex items-center justify-center text-[#C8A15A] shrink-0">
+                  <Trophy className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#AAA394]">Zonal Qualifier</span>
-                  <p className="text-sm font-extrabold text-[#EEE9DC]">E-Cell IIT Bombay</p>
+                  <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-[#AAA394] block leading-tight">Zonal Qualifier</span>
+                  <p className="text-xs sm:text-sm font-extrabold text-[#EEE9DC] mt-0.5">IIT Bombay</p>
                 </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-[#101010] border border-white/[0.08] flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-[#C8A15A]/15 border border-[#C8A15A]/30 flex items-center justify-center text-[#C8A15A] shrink-0">
-                  <Rocket className="w-5 h-5" />
+              <div className="p-3.5 sm:p-5 rounded-2xl bg-[#101010] border border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4">
+                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-[#C8A15A]/15 border border-[#C8A15A]/30 flex items-center justify-center text-[#C8A15A] shrink-0">
+                  <Rocket className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#AAA394]">Format</span>
-                  <p className="text-sm font-extrabold text-[#EEE9DC]">Idea Pitching</p>
+                  <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-[#AAA394] block leading-tight">Format</span>
+                  <p className="text-xs sm:text-sm font-extrabold text-[#EEE9DC] mt-0.5">Idea Pitching</p>
                 </div>
               </div>
             </div>
