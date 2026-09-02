@@ -365,12 +365,12 @@ export const StaggeredMenu = ({
         <aside
           id="staggered-menu-panel"
           ref={panelRef}
-          className="absolute top-0 right-0 h-[100svh] bg-[#EEE9DC] flex flex-col p-[4rem_1.5rem_1.5rem_1.5rem] sm:p-[6rem_2rem_2rem_2rem] overflow-hidden z-10 pointer-events-auto"
+          className="absolute top-0 right-0 h-[100svh] bg-[#EEE9DC] flex flex-col p-[5rem_1.75rem_2rem_1.75rem] sm:p-[6.5rem_2.5rem_2.5rem_2.5rem] overflow-hidden z-10 pointer-events-auto"
           aria-hidden={!open}
         >
-          <div className="sm-panel-inner flex-1 flex flex-col justify-between gap-3 sm:gap-5 min-h-0">
+          <div className="sm-panel-inner flex-1 flex flex-col justify-between gap-6 min-h-0">
             <ul
-              className="sm-panel-list list-none m-0 p-0 flex flex-col gap-3 sm:gap-4"
+              className="sm-panel-list list-none m-0 p-0 flex flex-col justify-between min-h-[50%] sm:min-h-[52%] gap-6 sm:gap-8 lg:gap-9 py-2 sm:py-4"
               role="list"
               data-numbering={displayItemNumbering || undefined}
             >
@@ -378,7 +378,7 @@ export const StaggeredMenu = ({
                 items.map((it, idx) => (
                   <li className="sm-panel-itemWrap relative overflow-hidden leading-none" key={it.label + idx}>
                     <a
-                      className="sm-panel-item relative text-[#080808] font-bold text-[clamp(1.5rem,7vw,2.5rem)] sm:text-[3.5rem] cursor-pointer leading-none tracking-[-1.5px] uppercase transition-colors duration-150 ease-linear inline-block no-underline pr-[1.4em]"
+                      className="sm-panel-item relative text-[#080808] font-bold text-[clamp(1.75rem,5.5vw,2.75rem)] sm:text-[3.25rem] cursor-pointer leading-none tracking-[-1.5px] uppercase transition-colors duration-150 ease-linear inline-block no-underline pr-[1.4em] py-1"
                       href={it.link}
                       aria-label={it.ariaLabel}
                       data-index={idx + 1}
