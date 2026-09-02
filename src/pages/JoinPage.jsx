@@ -176,7 +176,8 @@ export function JoinPage() {
                 Become a part of the RISE community. Whether you're passionate about AI, web development, robotics, or design, there's a place for you here to build, learn, and innovate.
               </p>
               
-              <div className="pt-8 space-y-5">
+              {/* Visible on desktop only */}
+              <div className="hidden md:block pt-8 space-y-5">
                 <h3 className="font-heading text-lg font-bold tracking-wider uppercase text-[#C8A15A]">
                   Why Join RISE?
                 </h3>
@@ -385,6 +386,31 @@ export function JoinPage() {
                   </button>
                 </form>
               )}
+
+              {/* Visible on mobile only — positioned below the form */}
+              <div className="block md:hidden pt-12 border-t border-white/[0.08] mt-10 space-y-5">
+                <h3 className="font-heading text-lg font-bold tracking-wider uppercase text-[#C8A15A]">
+                  Why Join RISE?
+                </h3>
+                <ul className="space-y-4 text-[#AAA394] text-sm">
+                  <li className="flex items-start gap-3">
+                    <span className="text-[#C8A15A] mt-1 font-bold">—</span>
+                    <span>Hands-on experience with real-world projects and modern tech stacks.</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="text-[#C8A15A] mt-1 font-bold">—</span>
+                    <span>Exclusive access to workshops, hackathons, and guest lectures.</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="text-[#C8A15A] mt-1 font-bold">—</span>
+                    <span>Mentorship from experienced seniors and industry professionals.</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="text-[#C8A15A] mt-1 font-bold">—</span>
+                    <span>A collaborative environment to turn your ideas into reality.</span>
+                  </li>
+                </ul>
+              </div>
             </PageReveal>
           </div>
         </div>
