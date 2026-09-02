@@ -1,23 +1,20 @@
 import React, { useEffect } from "react";
-import { motion } from "framer-motion";
 import {
   Calendar,
   MapPin,
-  Clock,
   ArrowUpRight,
-  Sparkles,
   Trophy,
-  Phone,
+  Users,
   CheckCircle2,
+  Award,
+  Phone,
   ExternalLink,
   Zap,
   Lightbulb,
   Rocket,
-  Award,
-  Users,
 } from "lucide-react";
 import RISECinematicFooter from "../components/RISECinematicFooter";
-import { PageReveal, ScrollReveal, Parallax } from "../components/ui/motion-system";
+import { PageReveal, ScrollReveal } from "../components/ui/motion-system";
 
 export default function EventsPage() {
   useEffect(() => {

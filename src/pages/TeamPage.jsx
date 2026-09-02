@@ -1,6 +1,5 @@
 import React, { useEffect } from "react";
 import { motion } from "framer-motion";
-import { UserCheck } from "lucide-react";
 
 // Inline LinkedIn Icon since lucide-react removed brand icons
 const LinkedinIcon = ({ className }) => (

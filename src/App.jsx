@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion, useScroll, useTransform, useMotionValueEvent } from 'framer-motion';
+import { AnimatePresence, motion, useScroll, useMotionValueEvent } from 'framer-motion';
 import { ReactLenis, useLenis } from 'lenis/react';
 import 'lenis/dist/lenis.css';
 
@@ -13,8 +13,10 @@ import EventsPage from './pages/EventsPage';
 import TeamPage from './pages/TeamPage';
 import ContactPage from './pages/ContactPage';
 import JoinPage from './pages/JoinPage';
+import NotFoundPage from './pages/NotFoundPage';
 import { AppleHelloEnglishEffect } from './components/ui/apple-hello-effect';
 import Navbar from './components/Navbar';
+import ErrorBoundary from './components/ErrorBoundary';
 
 // Scroll to top automatically on route change
 function ScrollToTop() {
@@ -102,43 +104,46 @@ export default function App() {
   });
 
   return (
-    <ReactLenis
-      root
-      options={{
-        lerp: 0.13,
-        duration: 0.9,
-        orientation: 'vertical',
-        gestureOrientation: 'vertical',
-        smoothWheel: true,
-        wheelMultiplier: 1.3,
-        smoothTouch: false,
-        touchMultiplier: 2,
-      }}
-    >
-      <Router>
-        <ScrollToTop />
-        <motion.div 
-          variants={{
-            visible: { y: 0, opacity: 1 },
-            hidden: { y: "-150%", opacity: 0 }
-          }}
-          animate={hidden ? "hidden" : "visible"}
-          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed top-6 sm:top-8 left-0 right-0 z-[100] pointer-events-none"
-        >
-          <div className="page-container pointer-events-auto">
-            <Navbar />
-          </div>
-        </motion.div>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/events" element={<EventsPage />} />
-          <Route path="/team" element={<TeamPage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/join" element={<JoinPage />} />
-        </Routes>
-      </Router>
-    </ReactLenis>
+    <ErrorBoundary>
+      <ReactLenis
+        root
+        options={{
+          lerp: 0.13,
+          duration: 0.9,
+          orientation: 'vertical',
+          gestureOrientation: 'vertical',
+          smoothWheel: true,
+          wheelMultiplier: 1.3,
+          smoothTouch: false,
+          touchMultiplier: 2,
+        }}
+      >
+        <Router>
+          <ScrollToTop />
+          <motion.div 
+            variants={{
+              visible: { y: 0, opacity: 1 },
+              hidden: { y: "-150%", opacity: 0 }
+            }}
+            animate={hidden ? "hidden" : "visible"}
+            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed top-6 sm:top-8 left-0 right-0 z-[100] pointer-events-none"
+          >
+            <div className="page-container pointer-events-auto">
+              <Navbar />
+            </div>
+          </motion.div>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/events" element={<EventsPage />} />
+            <Route path="/team" element={<TeamPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/join" element={<JoinPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Router>
+      </ReactLenis>
+    </ErrorBoundary>
   );
 }

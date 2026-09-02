@@ -1,7 +1,5 @@
 import React, { useEffect } from "react";
-import { motion } from "framer-motion";
-import { ArrowRight, ArrowUpRight, CheckCircle2, Target, Compass } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Target, Compass } from "lucide-react";
 import RISECinematicFooter from "../components/RISECinematicFooter";
 import Testimonials from "../components/ui/testimonials";
 import HowItWorks from "../components/ui/how-it-works";

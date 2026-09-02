@@ -2,19 +2,23 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
     
-    <!-- Title & SEO Meta -->
+    <!-- Title & Primary SEO -->
     <title>RISE | Research, Innovation, Startup & Entrepreneurship Cell</title>
     <meta name="title" content="RISE | Research, Innovation, Startup & Entrepreneurship Cell" />
     <meta name="description" content="RISE is the student-led innovation and entrepreneurship cell of Narsimha Reddy Engineering College. Exploring problems, building prototypes, and launching startups." />
     <meta name="keywords" content="RISE, E-Cell, NRCM, Startups, Innovation, Research, Entrepreneurship, Hackathons, Workshops, Hyderabad" />
-    <meta name="author" content="RISE E-CELL" />
+    <meta name="author" content="RISE E-CELL — Narsimha Reddy Engineering College" />
+    <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#080808" />
+    <meta name="format-detection" content="telephone=no" />
 
-    <!-- Favicon & Icons -->
+    <!-- Favicon & Touch Icons -->
     <link rel="icon" type="image/jpeg" href="/rise-logo.jpeg" />
     <link rel="apple-touch-icon" href="/rise-logo.jpeg" />
+    <link rel="manifest" href="/site.webmanifest" />
 
     <!-- Open Graph / Facebook / LinkedIn / WhatsApp -->
     <meta property="og:type" content="website" />
@@ -31,7 +35,13 @@
     <meta name="twitter:description" content="Where ideas find direction. Empowering student innovators, researchers, and founders at NRCM." />
     <meta name="twitter:image" content="/rise-logo.jpeg" />
   </head>
-  <body class="bg-[#080808] text-[#EEE9DC]">
+  <body class="bg-[#080808] text-[#EEE9DC] antialiased">
+    <noscript>
+      <div style="padding: 24px; text-align: center; background-color: #080808; color: #EEE9DC; font-family: sans-serif;">
+        <h2>JavaScript Required</h2>
+        <p>Please enable JavaScript in your browser to experience the RISE E-Cell platform.</p>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

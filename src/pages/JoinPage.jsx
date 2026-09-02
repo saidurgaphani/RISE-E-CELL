@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { cn } from '@/lib/utils';
 import RISECinematicFooter from '../components/RISECinematicFooter';
 import Beams from "../components/Beams";
 import { PageReveal, ScrollReveal, Parallax } from "../components/ui/motion-system";
@@ -44,14 +43,21 @@ export function JoinPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // 1. Basic Required Validation
+    // 1. Basic Required Validation with Sanitization
+    const sanitizedFirstName = formData.firstName.trim().slice(0, 50);
+    const sanitizedLastName = formData.lastName.trim().slice(0, 50);
+    const sanitizedEmail = formData.email.trim().toLowerCase().slice(0, 100);
+    const sanitizedPhone = formData.phone.trim().replace(/\D/g, '').slice(0, 10);
+    const sanitizedBranchYear = formData.branchYear.trim().slice(0, 50);
+    const sanitizedMessage = formData.message.trim().slice(0, 1500);
+
     if (
-      !formData.firstName.trim() ||
-      !formData.email.trim() ||
-      !formData.phone.trim() ||
-      !formData.branchYear.trim() ||
+      !sanitizedFirstName ||
+      !sanitizedEmail ||
+      !sanitizedPhone ||
+      !sanitizedBranchYear ||
       !formData.interest ||
-      !formData.message.trim()
+      !sanitizedMessage
     ) {
       setErrorMsg('Please fill in all mandatory fields.');
       setStatus('error');
@@ -59,8 +65,7 @@ export function JoinPage() {
     }
 
     // 2. Email Validation: only @gmail.com and @nrcmec.org
-    const emailLower = formData.email.trim().toLowerCase();
-    const isAllowedEmail = emailLower.endsWith('@gmail.com') || emailLower.endsWith('@nrcmec.org');
+    const isAllowedEmail = sanitizedEmail.endsWith('@gmail.com') || sanitizedEmail.endsWith('@nrcmec.org');
     if (!isAllowedEmail) {
       setErrorMsg('Only @gmail.com and @nrcmec.org email addresses are allowed.');
       setStatus('error');
@@ -68,14 +73,14 @@ export function JoinPage() {
     }
 
     // 3. Phone Validation: Exactly 10 digits
-    if (formData.phone.length !== 10) {
+    if (sanitizedPhone.length !== 10) {
       setErrorMsg('Please enter a valid 10-digit phone number (numbers only).');
       setStatus('error');
       return;
     }
 
     // 4. Area of Interest Custom Value Check
-    const finalInterest = formData.interest === 'Other' ? otherInterest.trim() : formData.interest;
+    const finalInterest = formData.interest === 'Other' ? otherInterest.trim().slice(0, 100) : formData.interest;
     if (formData.interest === 'Other' && !finalInterest) {
       setErrorMsg('Please specify your area of interest.');
       setStatus('error');
@@ -101,9 +106,14 @@ export function JoinPage() {
           'Content-Type': 'text/plain;charset=utf-8',
         },
         body: JSON.stringify({
-          ...formData,
+          firstName: sanitizedFirstName,
+          lastName: sanitizedLastName,
+          email: sanitizedEmail,
+          phone: sanitizedPhone,
+          branchYear: sanitizedBranchYear,
           interest: finalInterest,
-          submittedAt: new Date().toLocaleString(),
+          message: sanitizedMessage,
+          submittedAt: new Date().toISOString(),
         }),
       });
 
@@ -225,6 +235,7 @@ export function JoinPage() {
                         type="text" 
                         id="firstName" 
                         required
+                        maxLength={50}
                         value={formData.firstName}
                         onChange={handleChange}
                         placeholder="First Name"
@@ -238,6 +249,7 @@ export function JoinPage() {
                       <input 
                         type="text" 
                         id="lastName" 
+                        maxLength={50}
                         value={formData.lastName}
                         onChange={handleChange}
                         placeholder="Last Name"
@@ -257,6 +269,7 @@ export function JoinPage() {
                       type="email" 
                       id="email" 
                       required
+                      maxLength={100}
                       value={formData.email}
                       onChange={handleChange}
                       placeholder="student@gmail.com"
@@ -290,6 +303,7 @@ export function JoinPage() {
                         type="text" 
                         id="branchYear" 
                         required
+                        maxLength={50}
                         value={formData.branchYear}
                         onChange={handleChange}
                         placeholder="e.g. CSE - 2nd Year"
@@ -329,6 +343,7 @@ export function JoinPage() {
                           type="text" 
                           id="otherInterest" 
                           required
+                          maxLength={100}
                           value={otherInterest}
                           onChange={(e) => setOtherInterest(e.target.value)}
                           placeholder="Please specify your area of interest (e.g. Cybersecurity, Blockchain...)"
@@ -346,6 +361,7 @@ export function JoinPage() {
                       id="message" 
                       rows="4"
                       required
+                      maxLength={1500}
                       value={formData.message}
                       onChange={handleChange}
                       placeholder="Share your goals, previous projects, or what you want to build with RISE."
