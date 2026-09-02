@@ -310,6 +310,9 @@ export function JoinPage() {
                       className="w-full bg-[#101010] border border-white/[0.08] rounded-xl px-4 py-3.5 text-sm text-[#EEE9DC] focus:outline-none focus:border-[#C8A15A]/50 focus:bg-[#141414] transition-all appearance-none"
                     >
                       <option value="" disabled className="bg-[#101010] text-[#AAA394]">Select an area</option>
+                      <option value="Design and Visuals" className="bg-[#101010] text-white">Design and Visuals</option>
+                      <option value="Media and Videography" className="bg-[#101010] text-white">Media and Videography</option>
+                      <option value="Video Editing" className="bg-[#101010] text-white">Video Editing</option>
                       <option value="Web Development" className="bg-[#101010] text-white">Web Development</option>
                       <option value="Artificial Intelligence & ML" className="bg-[#101010] text-white">Artificial Intelligence &amp; ML</option>
                       <option value="Robotics & IoT" className="bg-[#101010] text-white">Robotics &amp; IoT</option>
