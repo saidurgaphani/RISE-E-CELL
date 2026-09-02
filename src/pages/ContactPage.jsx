@@ -27,7 +27,7 @@ export default function ContactPage() {
           }
           description="Have an idea, project proposal, or feedback? Get in touch with our team today."
           primaryButtonText="Email Us"
-          primaryButtonHref="mailto:rise@nrcm.ac.in"
+          primaryButtonHref="mailto:ecellnrcm@gmail.com"
           secondaryButtonText="Join RISE"
           secondaryButtonHref="/join"
         />

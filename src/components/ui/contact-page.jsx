@@ -26,7 +26,7 @@ const InstagramIcon = (props) => (
 	</svg>
 );
 
-const APP_EMAIL = 'rise@nrcmec.org';
+const APP_EMAIL = 'ecellnrcm@gmail.com';
 const APP_PHONE = '+91 1234567890';
 const APP_PHONE_2 = '+91 1234567891';
 
