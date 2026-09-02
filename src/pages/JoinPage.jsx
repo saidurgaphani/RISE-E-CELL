@@ -328,6 +328,7 @@ export function JoinPage() {
                       <option value="Design and Visuals" className="bg-[#101010] text-white">Design and Visuals</option>
                       <option value="Media and Videography" className="bg-[#101010] text-white">Media and Videography</option>
                       <option value="Video Editing" className="bg-[#101010] text-white">Video Editing</option>
+                      {/* Temporarily hidden options
                       <option value="Web Development" className="bg-[#101010] text-white">Web Development</option>
                       <option value="Artificial Intelligence & ML" className="bg-[#101010] text-white">Artificial Intelligence &amp; ML</option>
                       <option value="Robotics & IoT" className="bg-[#101010] text-white">Robotics &amp; IoT</option>
@@ -336,6 +337,7 @@ export function JoinPage() {
                       <option value="Research & Patents" className="bg-[#101010] text-white">Research &amp; Patents</option>
                       <option value="Startup Incubation" className="bg-[#101010] text-white">Startup Incubation</option>
                       <option value="Other" className="bg-[#101010] text-[#C8A15A] font-semibold">Other (Specify below)</option>
+                      */}
                     </select>
 
                     {formData.interest === 'Other' && (
