@@ -80,7 +80,7 @@ export default function StudioGate() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080808] text-[#EEE9DC] selection:bg-[#C8A15A]/20 selection:text-[#EEE9DC] flex items-center justify-center px-6">
+    <div className="min-h-[100dvh] bg-[#080808] text-[#EEE9DC] selection:bg-[#C8A15A]/20 selection:text-[#EEE9DC] flex items-center justify-center px-4 sm:px-6 py-12">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -98,19 +98,16 @@ export default function StudioGate() {
               STUDIO
             </span>
           </div>
-          <h1 className="text-xl font-normal tracking-tight text-[#EEE9DC]">
+          <h1 className="text-xl sm:text-2xl font-normal tracking-tight text-[#EEE9DC]">
             Editorial Access
           </h1>
-          <p className="text-xs font-mono text-[#AAA394] mt-1 tracking-wider uppercase">
-            Private Newsroom Key
-          </p>
         </div>
 
-        {/* Digit inputs */}
+        {/* Digit inputs (fully responsive for mobile) */}
         <motion.div
           animate={shake ? { x: [-6, 6, -6, 6, -3, 3, 0] } : {}}
           transition={{ duration: 0.4 }}
-          className="flex justify-center gap-2.5 mb-6"
+          className="flex justify-center items-center gap-1.5 sm:gap-2.5 mb-6 max-w-full"
         >
           {digits.map((d, i) => (
             <input
@@ -118,13 +115,14 @@ export default function StudioGate() {
               ref={(el) => (refs.current[i] = el)}
               type="text"
               inputMode="text"
+              autoComplete="one-time-code"
               maxLength={1}
               value={d}
               onChange={(e) => handleChange(i, e.target.value)}
               onKeyDown={(e) => handleKeyDown(i, e)}
               onPaste={i === 0 ? handlePaste : undefined}
               autoFocus={i === 0}
-              className={`w-11 h-14 text-center text-lg font-mono font-medium rounded-md border bg-[#101010] text-[#EEE9DC] outline-none transition-colors duration-150 ${
+              className={`w-10 h-13 sm:w-11 sm:h-14 text-center text-lg sm:text-xl font-mono font-medium rounded-md border bg-[#101010] text-[#EEE9DC] outline-none transition-colors duration-150 flex-shrink-0 ${
                 d
                   ? 'border-[#C8A15A] text-[#EEE9DC]'
                   : 'border-white/[0.08] focus:border-[#C8A15A]/60'
@@ -151,7 +149,7 @@ export default function StudioGate() {
         <button
           onClick={handleSubmit}
           disabled={loading || digits.join('').length < 6}
-          className="w-full py-3 rounded-md bg-[#C8A15A] text-[#080808] text-xs font-mono font-bold tracking-widest uppercase transition-colors duration-200 hover:bg-[#d8b068] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full py-3.5 rounded-md bg-[#C8A15A] text-[#080808] text-xs font-mono font-bold tracking-widest uppercase transition-colors duration-200 hover:bg-[#d8b068] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {loading ? (
             <span className="w-3.5 h-3.5 rounded-full border-2 border-[#080808]/40 border-t-[#080808] animate-spin" />
@@ -164,7 +162,7 @@ export default function StudioGate() {
         <div className="mt-8">
           <a
             href="/journal"
-            className="text-[11px] font-mono text-[#AAA394] hover:text-[#EEE9DC] transition-colors tracking-widest uppercase"
+            className="text-[11px] font-mono text-[#AAA394] hover:text-[#EEE9DC] transition-colors tracking-widest uppercase inline-block py-1"
           >
             ← Public Journal
           </a>
