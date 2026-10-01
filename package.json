@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "node dev-server.js",
-    "dev:full": "concurrently --names \"VITE,API\" --prefix-colors \"cyan,yellow\" \"vite\" \"node dev-server.js\"",
+    "dev:api": "node --watch dev-server.js",
+    "dev:full": "concurrently --names \"VITE,API\" --prefix-colors \"cyan,yellow\" \"vite\" \"node --watch dev-server.js\"",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview"

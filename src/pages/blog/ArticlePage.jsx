@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { getPost, formatDate } from '../../lib/blog/api';
+import { getPost, recordPostView, formatDate } from '../../lib/blog/api';
 import RISECinematicFooter from '../../components/RISECinematicFooter';
 
 function ReadingProgress() {
@@ -51,6 +51,40 @@ export default function ArticlePage() {
       .catch(() => setError('Article not found'))
       .finally(() => setLoading(false));
   }, [slug]);
+
+  // Deduplicated View Counting (1 view per visitor per 24 hours, after 2.5s engagement)
+  useEffect(() => {
+    if (!post || !post._id) return;
+
+    // Exclude Studio administrators and preview sessions
+    if (sessionStorage.getItem('rise_studio_pass')) return;
+
+    const storageKey = `rise_journal_view_${post._id}`;
+    const lastViewed = localStorage.getItem(storageKey);
+    const now = Date.now();
+    const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+
+    if (lastViewed && now - Number(lastViewed) < TWENTY_FOUR_HOURS) {
+      return;
+    }
+
+    // Require 2.5s of reading time to filter out accidental clicks/bounces
+    const timer = setTimeout(async () => {
+      try {
+        const res = await recordPostView(post._id);
+        if (res) {
+          localStorage.setItem(storageKey, now.toString());
+          if (res.counted && typeof res.views === 'number') {
+            setPost((prev) => (prev ? { ...prev, views: res.views } : prev));
+          }
+        }
+      } catch (err) {
+        console.warn('View tracking:', err);
+      }
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, [post?._id]);
 
   if (loading) {
     return (

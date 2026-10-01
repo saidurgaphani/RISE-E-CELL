@@ -1,5 +1,6 @@
 import { getCollection } from './_db.js';
 import { ObjectId } from 'mongodb';
+import crypto from 'crypto';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -40,8 +41,6 @@ export default async function handler(req, res) {
         if (!post.published && !verifyStudio(req)) {
           return res.status(404).json({ error: 'Not found' });
         }
-        // Increment views
-        await col.updateOne(query, { $inc: { views: 1 } });
         return res.status(200).json({ post: { ...post, _id: post._id.toString() } });
       }
 
@@ -74,7 +73,79 @@ export default async function handler(req, res) {
       });
     }
 
-    // All write operations require studio pass
+    // Public view count increment (Deduplicated 24-hour window per visitor)
+    if (req.method === 'POST' && (req.query.action === 'view' || req.body?.action === 'view')) {
+      const targetId = req.query.id || req.body?.id;
+      if (!targetId) return res.status(400).json({ error: 'Missing post id' });
+
+      // If requested by authenticated Studio editor/preview, do not count views
+      if (verifyStudio(req)) {
+        const query = ObjectId.isValid(targetId) ? { _id: new ObjectId(targetId) } : { slug: targetId };
+        const p = await col.findOne(query);
+        return res.status(200).json({ counted: false, studio: true, views: p?.views || 0 });
+      }
+
+      // Filter out automated bots, scrapers, and preview crawlers
+      const userAgent = (req.headers['user-agent'] || '').toLowerCase();
+      const isBot = /bot|spider|crawl|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse/i.test(userAgent);
+      if (isBot) {
+        return res.status(200).json({ counted: false, bot: true });
+      }
+
+      const query = ObjectId.isValid(targetId) ? { _id: new ObjectId(targetId) } : { slug: targetId };
+      const post = await col.findOne(query);
+      if (!post || !post.published) {
+        return res.status(404).json({ error: 'Post not found or unpublished' });
+      }
+
+      // Anonymous daily visitor fingerprint (IP + UserAgent + PostID + Date)
+      const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1').split(',')[0].trim();
+      const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+      const visitorHash = crypto
+        .createHash('sha256')
+        .update(`${ip}:${userAgent}:${post._id}:${today}`)
+        .digest('hex');
+
+      try {
+        const viewsCol = await getCollection('post_views');
+
+        // Ensure indexes (idempotent)
+        viewsCol.createIndex({ postId: 1, visitorHash: 1 }, { unique: true }).catch(() => {});
+        viewsCol.createIndex({ createdAt: 1 }, { expireAfterSeconds: 86400 }).catch(() => {});
+
+        // Attempt to insert view record
+        await viewsCol.insertOne({
+          postId: post._id,
+          visitorHash,
+          createdAt: new Date(),
+        });
+
+        // Insert succeeded -> increment view count
+        const updated = await col.findOneAndUpdate(
+          { _id: post._id },
+          { $inc: { views: 1 } },
+          { returnDocument: 'after' }
+        );
+
+        return res.status(200).json({
+          counted: true,
+          views: updated?.views ?? (post.views + 1),
+        });
+      } catch (err) {
+        // Code 11000 = duplicate key -> already counted within 24 hours
+        if (err.code === 11000) {
+          return res.status(200).json({
+            counted: false,
+            message: 'Already recorded within 24-hour window',
+            views: post.views || 0,
+          });
+        }
+        console.error('Error tracking view:', err);
+        return res.status(200).json({ counted: false, views: post.views || 0 });
+      }
+    }
+
+    // All studio write operations require studio pass
     if (!verifyStudio(req)) {
       return res.status(401).json({ error: 'Unauthorized' });
     }

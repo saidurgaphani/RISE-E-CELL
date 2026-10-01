@@ -35,6 +35,20 @@ export async function getPost(idOrSlug) {
   return res.json();
 }
 
+export async function recordPostView(idOrSlug) {
+  try {
+    const res = await fetch(`${BASE}/posts?action=view`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: idOrSlug }),
+    });
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
+}
+
 // ─── Studio (authenticated) ───────────────────────────────────────────────────
 
 export async function verifyPasscode(passcode) {
