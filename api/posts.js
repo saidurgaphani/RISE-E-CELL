@@ -198,7 +198,40 @@ export default async function handler(req, res) {
     // DELETE /api/posts?id=xxx
     if (req.method === 'DELETE') {
       if (!id) return res.status(400).json({ error: 'Missing id' });
-      await col.deleteOne({ _id: new ObjectId(id) });
+      const targetQuery = ObjectId.isValid(id) ? { _id: new ObjectId(id) } : { slug: id };
+      const post = await col.findOne(targetQuery);
+
+      if (post) {
+        const postObjId = post._id;
+        // 1. Delete post from posts collection
+        await col.deleteOne({ _id: postObjId });
+
+        // 2. Cascade delete all view records for this post from post_views
+        try {
+          const viewsCol = await getCollection('post_views');
+          await viewsCol.deleteMany({
+            $or: [
+              { postId: postObjId },
+              { postId: postObjId.toString() },
+            ],
+          });
+        } catch (viewsErr) {
+          console.warn('Failed to cleanup post_views for deleted post:', viewsErr);
+        }
+      } else if (ObjectId.isValid(id)) {
+        // Cleanup fallback if post was already removed
+        await col.deleteOne({ _id: new ObjectId(id) });
+        try {
+          const viewsCol = await getCollection('post_views');
+          await viewsCol.deleteMany({
+            $or: [
+              { postId: new ObjectId(id) },
+              { postId: id },
+            ],
+          });
+        } catch {}
+      }
+
       return res.status(200).json({ success: true });
     }
 
