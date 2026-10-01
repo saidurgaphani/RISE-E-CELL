@@ -6,6 +6,7 @@ const navItems = [
   { label: "About", to: "/about" },
   { label: "Events", to: "/events" },
   { label: "Team", to: "/team" },
+  { label: "Journal", to: "/journal" },
   { label: "Contact", to: "/contact" },
 ];
 
@@ -15,6 +16,7 @@ const mobileMenuItems = [
   { label: "About", ariaLabel: "Learn about RISE", link: "/about" },
   { label: "Events", ariaLabel: "View RISE events", link: "/events" },
   { label: "Team", ariaLabel: "Meet the team", link: "/team" },
+  { label: "Journal", ariaLabel: "Read the RISE journal", link: "/journal" },
   { label: "Contact", ariaLabel: "Get in touch", link: "/contact" },
 ];
 

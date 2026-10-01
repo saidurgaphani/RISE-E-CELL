@@ -17,6 +17,11 @@ import NotFoundPage from './pages/NotFoundPage';
 import { AppleHelloEnglishEffect } from './components/ui/apple-hello-effect';
 import Navbar from './components/Navbar';
 import ErrorBoundary from './components/ErrorBoundary';
+import JournalPage from './pages/blog/JournalPage';
+import ArticlePage from './pages/blog/ArticlePage';
+import StudioGate from './pages/studio/StudioGate';
+import StudioDashboard from './pages/studio/StudioDashboard';
+import StudioEditor from './pages/studio/StudioEditor';
 
 // Scroll to top automatically on route change
 function ScrollToTop() {
@@ -90,18 +95,59 @@ function HomePage() {
   );
 }
 
-export default function App() {
+
+function AppInner() {
+  const { pathname } = useLocation();
+  const isStudio = pathname.startsWith('/studio');
   const { scrollY } = useScroll();
   const [hidden, setHidden] = React.useState(false);
 
   useMotionValueEvent(scrollY, "change", (latest) => {
     const previous = scrollY.getPrevious();
     if (latest > previous && latest > 150) {
-      setHidden(true); // scrolling down and past 150px
+      setHidden(true);
     } else {
-      setHidden(false); // scrolling up or at top
+      setHidden(false);
     }
   });
+
+  return (
+    <>
+      {!isStudio && (
+        <motion.div
+          variants={{
+            visible: { y: 0, opacity: 1 },
+            hidden: { y: "-150%", opacity: 0 }
+          }}
+          animate={hidden ? "hidden" : "visible"}
+          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed top-6 sm:top-8 left-0 right-0 z-[100] pointer-events-none"
+        >
+          <div className="page-container pointer-events-auto">
+            <Navbar />
+          </div>
+        </motion.div>
+      )}
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/events" element={<EventsPage />} />
+        <Route path="/team" element={<TeamPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/join" element={<JoinPage />} />
+        <Route path="/journal" element={<JournalPage />} />
+        <Route path="/journal/:slug" element={<ArticlePage />} />
+        <Route path="/studio/gate" element={<StudioGate />} />
+        <Route path="/studio" element={<StudioDashboard />} />
+        <Route path="/studio/editor" element={<StudioEditor />} />
+        <Route path="/studio/editor/:id" element={<StudioEditor />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </>
+  );
+}
+
+export default function App() {
 
   return (
     <ErrorBoundary>
@@ -120,28 +166,7 @@ export default function App() {
       >
         <Router>
           <ScrollToTop />
-          <motion.div 
-            variants={{
-              visible: { y: 0, opacity: 1 },
-              hidden: { y: "-150%", opacity: 0 }
-            }}
-            animate={hidden ? "hidden" : "visible"}
-            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed top-6 sm:top-8 left-0 right-0 z-[100] pointer-events-none"
-          >
-            <div className="page-container pointer-events-auto">
-              <Navbar />
-            </div>
-          </motion.div>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/events" element={<EventsPage />} />
-            <Route path="/team" element={<TeamPage />} />
-            <Route path="/contact" element={<ContactPage />} />
-            <Route path="/join" element={<JoinPage />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+          <AppInner />
         </Router>
       </ReactLenis>
     </ErrorBoundary>
