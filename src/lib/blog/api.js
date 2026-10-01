@@ -25,13 +25,19 @@ export async function getPosts({ tag, limit = 20, page = 1, search } = {}) {
   if (search) params.set('search', search);
   const qs = params.toString();
   const res = await fetch(`${BASE}/posts${qs ? `?${qs}` : ''}`);
-  if (!res.ok) throw new Error('Failed to fetch posts');
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.details || data.error || 'Failed to fetch posts');
+  }
   return res.json();
 }
 
 export async function getPost(idOrSlug) {
   const res = await fetch(`${BASE}/posts?id=${encodeURIComponent(idOrSlug)}`);
-  if (!res.ok) throw new Error('Post not found');
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.details || data.error || 'Post not found');
+  }
   return res.json();
 }
 
@@ -75,7 +81,10 @@ export async function getAllPostsStudio({ limit = 50, page = 1 } = {}) {
   const res = await fetch(`${BASE}/posts?${params}`, {
     headers: studioHeaders(),
   });
-  if (!res.ok) throw new Error('Failed to fetch posts');
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.details || data.error || 'Failed to fetch posts');
+  }
   return res.json();
 }
 

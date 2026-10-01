@@ -57,8 +57,8 @@ export default function StudioDashboard() {
     try {
       const data = await getAllPostsStudio({ limit: 100 });
       setPosts(data.posts || []);
-    } catch {
-      setError('Unable to load stories. Passcode session may have expired.');
+    } catch (err) {
+      setError(err?.message || 'Unable to load stories. Passcode session may have expired.');
     } finally {
       setLoading(false);
     }

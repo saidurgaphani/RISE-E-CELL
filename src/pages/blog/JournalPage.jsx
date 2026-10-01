@@ -160,8 +160,8 @@ export default function JournalPage() {
         setPosts(allPosts);
       }
       setTotalPages(data.pages || 1);
-    } catch {
-      setError('Failed to load articles. Please try again.');
+    } catch (err) {
+      setError(err?.message || 'Failed to load articles. Please try again.');
     } finally {
       setLoading(false);
     }

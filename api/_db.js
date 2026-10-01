@@ -1,14 +1,27 @@
 import { MongoClient } from 'mongodb';
 
-const uri = process.env.MONGODB_URI;
 let cachedClient = null;
 
 export async function connectDB() {
-  if (cachedClient) return cachedClient;
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    throw new Error('MONGODB_URI environment variable is not defined in Vercel');
+  }
+
+  if (cachedClient) {
+    try {
+      await cachedClient.db('admin').command({ ping: 1 });
+      return cachedClient;
+    } catch {
+      cachedClient = null;
+    }
+  }
+
   const client = new MongoClient(uri, {
     maxPoolSize: 5,
     serverSelectionTimeoutMS: 5000,
   });
+
   await client.connect();
   cachedClient = client;
   return client;
@@ -16,5 +29,6 @@ export async function connectDB() {
 
 export async function getCollection(collectionName) {
   const client = await connectDB();
-  return client.db(process.env.MONGODB_DB || 'rise').collection(collectionName);
+  const dbName = process.env.MONGODB_DB || 'rise';
+  return client.db(dbName).collection(collectionName);
 }
