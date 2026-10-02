@@ -113,21 +113,25 @@ export default function StudioPreview() {
       </header>
 
       {/* Hero Cover Image */}
-      {article.coverImage && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.7 }}
-          className="relative w-full h-[45vh] md:h-[55vh] overflow-hidden bg-[#101010]"
-        >
-          <img
-            src={article.coverImage}
-            alt={article.title}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-[#080808]/40 to-transparent" />
-        </motion.div>
-      )}
+      {(() => {
+        const coverUrl = typeof article.coverImage === 'string' ? article.coverImage : article.coverImage?.url;
+        if (!coverUrl) return null;
+        return (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.7 }}
+            className="relative w-full h-[45vh] md:h-[55vh] overflow-hidden bg-[#101010]"
+          >
+            <img
+              src={coverUrl}
+              alt={article.title}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-[#080808]/40 to-transparent" />
+          </motion.div>
+        );
+      })()}
 
       {/* Article Container */}
       <div
@@ -152,6 +156,12 @@ export default function StudioPreview() {
           )}
 
           <div className="flex items-center flex-wrap gap-x-4 gap-y-2 text-xs font-mono text-[#AAA394]/70 tracking-wider pb-6 border-b border-white/[0.08]">
+            {article.category && (
+              <>
+                <span className="text-[#C8A15A] font-semibold tracking-widest">{article.category}</span>
+                <span className="text-[#AAA394]/30">·</span>
+              </>
+            )}
             <time>{formatDate(article.publishedAt || article.createdAt)}</time>
             <span className="text-[#AAA394]/30">·</span>
             <span>{article.readTime}</span>

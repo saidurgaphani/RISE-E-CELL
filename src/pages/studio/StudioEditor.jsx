@@ -6,6 +6,7 @@ import {
   updatePost,
   getPost,
   uploadImage,
+  deleteImage,
   slugify,
 } from '../../lib/blog/api';
 import {
@@ -13,22 +14,23 @@ import {
   createEmptyBlock,
   calculateReadingTime,
   blocksToHtml,
+  JOURNAL_CATEGORIES,
 } from '../../lib/blog/normalize';
 
-// Available block types for the slash command menu
-const BLOCK_COMMANDS = [
-  { type: 'paragraph', label: 'Text', desc: 'Plain editorial paragraph', icon: '¶' },
-  { type: 'heading', level: 1, label: 'Heading 1', desc: 'Large section title', icon: 'H1' },
-  { type: 'heading', level: 2, label: 'Heading 2', desc: 'Medium section title', icon: 'H2' },
-  { type: 'heading', level: 3, label: 'Heading 3', desc: 'Small subsection title', icon: 'H3' },
-  { type: 'quote', label: 'Quote', desc: 'Editorial pull quote', icon: '“' },
-  { type: 'image', label: 'Image', desc: 'ImageKit uploaded photo', icon: '🖼' },
-  { type: 'bullet_list', label: 'Bullet List', desc: 'Unordered bullet points', icon: '•' },
-  { type: 'numbered_list', label: 'Numbered List', desc: 'Sequential numbered steps', icon: '1.' },
-  { type: 'callout', label: 'Callout', desc: 'Highlighted editorial box', icon: '✦' },
-  { type: 'code', label: 'Code Block', desc: 'Code snippet with syntax frame', icon: '<>' },
-  { type: 'video', label: 'Video', desc: 'YouTube or Vimeo embed', icon: '▶' },
-  { type: 'divider', label: 'Divider', desc: 'Subtle hairline section break', icon: '—' },
+// Available block definitions for slash commands & block menu
+const BLOCK_TYPES = [
+  { type: 'paragraph', label: 'Text', desc: 'Plain editorial prose', icon: '¶', keywords: ['text', 'paragraph', 'p'] },
+  { type: 'heading', level: 1, label: 'Heading 1', desc: 'Primary section heading (56px)', icon: 'H1', keywords: ['heading1', 'h1', 'title'] },
+  { type: 'heading', level: 2, label: 'Heading 2', desc: 'Secondary section heading (38px)', icon: 'H2', keywords: ['heading2', 'h2', 'sub'] },
+  { type: 'heading', level: 3, label: 'Heading 3', desc: 'Subsection heading (28px)', icon: 'H3', keywords: ['heading3', 'h3'] },
+  { type: 'quote', label: 'Quote', desc: 'Editorial pull quote with gold accent', icon: '“', keywords: ['quote', 'pullquote', 'citation'] },
+  { type: 'image', label: 'Image', desc: 'Upload photo via ImageKit', icon: '🖼', keywords: ['image', 'photo', 'picture', 'upload'] },
+  { type: 'bullet_list', label: 'Bullet List', desc: 'Unordered bullet items', icon: '•', keywords: ['bullet', 'list', 'ul'] },
+  { type: 'numbered_list', label: 'Numbered List', desc: 'Sequential numbered items', icon: '1.', keywords: ['numbered', 'list', 'ol'] },
+  { type: 'callout', label: 'Callout', desc: 'Editorial highlight section', icon: '✦', keywords: ['callout', 'box', 'highlight', 'note'] },
+  { type: 'code', label: 'Code Block', desc: 'Code snippet with syntax frame', icon: '<>', keywords: ['code', 'pre', 'snippet'] },
+  { type: 'video', label: 'Video Embed', desc: 'YouTube or Vimeo video', icon: '▶', keywords: ['video', 'youtube', 'vimeo'] },
+  { type: 'divider', label: 'Divider', desc: 'Subtle editorial section break', icon: '—', keywords: ['divider', 'hr', 'line', 'break'] },
 ];
 
 export default function StudioEditor() {
@@ -40,7 +42,8 @@ export default function StudioEditor() {
   const [currentId, setCurrentId] = useState(id || null);
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
-  const [coverImage, setCoverImage] = useState(null);
+  const [category, setCategory] = useState('INNOVATION');
+  const [coverImage, setCoverImage] = useState(null); // { url, fileId, alt }
   const [slug, setSlug] = useState('');
   const [tags, setTags] = useState('');
   const [status, setStatus] = useState('draft'); // 'draft' | 'published' | 'hidden'
@@ -52,33 +55,71 @@ export default function StudioEditor() {
   const [lastSaved, setLastSaved] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [showCategoryMenu, setShowCategoryMenu] = useState(false);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
-  const [slashMenu, setSlashMenu] = useState(null); // { blockIndex, query, selectedIndex }
 
-  // Refs for Concurrency & Autosave
-  const saveSeq = useRef(0);
+  // Slash Command State
+  const [slashMenu, setSlashMenu] = useState(null); // { blockIndex, filter, selectedIndex, coords: { top, left } }
+
+  // Block Hover Controls State
+  const [hoveredBlockIndex, setHoveredBlockIndex] = useState(null);
+  const [activeMenuBlockIndex, setActiveMenuBlockIndex] = useState(null);
+
+  // Inline Formatting Toolbar
+  const [inlineToolbar, setInlineToolbar] = useState(null); // { top, left, blockIndex }
+
+  // Refs for Concurrency & Focus
   const isDirty = useRef(false);
+  const saveSeq = useRef(0);
   const autoSaveTimer = useRef(null);
-  const titleTextareaRef = useRef(null);
-  const coverFileInputRef = useRef(null);
+  const blockRefs = useRef({});
+  const titleRef = useRef(null);
+  const subtitleRef = useRef(null);
+  const coverInputRef = useRef(null);
+  const categoryMenuRef = useRef(null);
 
   const toast = useCallback((msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   }, []);
 
-  // Compute live reading time
   const readingTime = calculateReadingTime(blocks, title, subtitle);
 
-  // Auto-resize title textarea
-  const adjustTitleHeight = () => {
-    if (titleTextareaRef.current) {
-      titleTextareaRef.current.style.height = 'auto';
-      titleTextareaRef.current.style.height = `${titleTextareaRef.current.scrollHeight}px`;
-    }
+  // Unsaved changes browser guard
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (isDirty.current) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
+
+  // Close category popover on click outside
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target)) {
+        setShowCategoryMenu(false);
+      }
+      if (activeMenuBlockIndex !== null && !e.target.closest('.block-menu-container')) {
+        setActiveMenuBlockIndex(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [activeMenuBlockIndex]);
+
+  // Auto-resize textareas dynamically
+  const autoResizeTextarea = (el) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
   };
 
-  // Load article if editing existing ID
+  // Load existing article
   useEffect(() => {
     if (!sessionStorage.getItem('rise_studio_pass')) {
       navigate('/studio/gate', { replace: true });
@@ -94,11 +135,12 @@ export default function StudioEditor() {
     getPost(id)
       .then((data) => {
         const post = normalizeArticle(data.post);
-        if (!post) throw new Error('Article empty');
+        if (!post) throw new Error('Article not found');
 
         setCurrentId(post._id);
         setTitle(post.title || '');
-        setSubtitle(post.excerpt || post.subtitle || '');
+        setSubtitle(post.subtitle || post.excerpt || '');
+        setCategory(post.category || 'INNOVATION');
         setCoverImage(post.coverImage || null);
         setSlug(post.slug || '');
         setTags((post.tags || []).join(', '));
@@ -108,17 +150,19 @@ export default function StudioEditor() {
         setLastSaved(new Date());
       })
       .catch((err) => {
-        console.error('Error loading article:', err);
-        toast('Unable to load story from server.');
+        console.error('Failed to load article:', err);
+        toast('Unable to load story.');
       })
       .finally(() => setLoading(false));
   }, [id, isEditing, navigate, toast]);
 
+  // Adjust title & subtitle textarea heights on load / edit
   useEffect(() => {
-    adjustTitleHeight();
-  }, [title]);
+    if (titleRef.current) autoResizeTextarea(titleRef.current);
+    if (subtitleRef.current) autoResizeTextarea(subtitleRef.current);
+  }, [title, subtitle]);
 
-  // Construct current canonical payload
+  // Construct complete article payload
   const buildPayload = useCallback((overrideStatus = null) => {
     const canonicalStatus = overrideStatus || status;
     const finalSlug = slug.trim() || slugify(title.trim() || 'untitled-story');
@@ -131,6 +175,7 @@ export default function StudioEditor() {
       title: title.trim() || 'Untitled Story',
       subtitle: subtitle.trim(),
       excerpt: subtitle.trim(),
+      category: category.toUpperCase(),
       slug: finalSlug,
       coverImage,
       tags: parsedTags,
@@ -138,11 +183,11 @@ export default function StudioEditor() {
       published: canonicalStatus === 'published',
       blocks,
       content: blocksToHtml(blocks),
-      readTime: calculateReadingTime(blocks, title, subtitle),
+      readTime: readingTime,
     };
-  }, [status, slug, title, subtitle, coverImage, tags, blocks]);
+  }, [status, slug, title, subtitle, category, coverImage, tags, blocks, readingTime]);
 
-  // Master Save Handler with sequence IDs and race-condition prevention
+  // Master Save Function with concurrency & race-condition protection
   const performSave = useCallback(
     async ({ overrideStatus = null, silent = false } = {}) => {
       const thisSeq = ++saveSeq.current;
@@ -158,27 +203,21 @@ export default function StudioEditor() {
           result = await createPost(payload);
           if (result?.post?._id) {
             setCurrentId(result.post._id);
-            // Replace URL without reloading page
-            window.history.replaceState(null, '', `/studio/editor/${result.post._id}`);
+            window.history.replaceState(null, '', `/studio/edit/${result.post._id}`);
           }
         }
 
-        // Only commit if no newer save was triggered
         if (thisSeq === saveSeq.current) {
           isDirty.current = false;
           setSavingState('saved');
           setLastSaved(new Date());
-          if (overrideStatus) {
-            setStatus(overrideStatus);
-          }
-          if (result?.post?.slug) {
-            setSlug(result.post.slug);
-          }
+          if (overrideStatus) setStatus(overrideStatus);
+          if (result?.post?.slug) setSlug(result.post.slug);
           if (!silent) {
             toast(
               payload.status === 'published'
-                ? 'Story published successfully.'
-                : 'Draft saved to RISE Studio.'
+                ? 'Story published to RISE Journal.'
+                : 'Draft saved.'
             );
           }
         }
@@ -187,7 +226,7 @@ export default function StudioEditor() {
         console.error('Save failed:', err);
         if (thisSeq === saveSeq.current) {
           setSavingState('failed');
-          if (!silent) toast('Save failed. Check network or database connection.');
+          if (!silent) toast('Save failed. Check database connection.');
         }
         return false;
       }
@@ -195,7 +234,7 @@ export default function StudioEditor() {
     [buildPayload, currentId, toast]
   );
 
-  // Trigger dirty & debounce autosave
+  // Debounced Autosave (1200ms)
   const markDirty = useCallback(() => {
     isDirty.current = true;
     setSavingState('unsaved');
@@ -205,23 +244,24 @@ export default function StudioEditor() {
       if (isDirty.current) {
         performSave({ silent: true });
       }
-    }, 2000);
+    }, 1200);
   }, [performSave]);
 
-  // Clean up timer on unmount
   useEffect(() => {
     return () => {
       if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     };
   }, []);
 
-  // Publish button click handler
+  // Publish with comprehensive validation
   const handlePublish = async () => {
     if (!title.trim()) {
-      toast('Please provide a story title before publishing.');
+      toast('Story must have a title before publishing.');
+      titleRef.current?.focus();
       return;
     }
-    const hasContent = blocks.some((b) => {
+
+    const hasRealContent = blocks.some((b) => {
       if (b.type === 'paragraph' || b.type === 'heading' || b.type === 'quote') {
         return Boolean(b.content && b.content.trim());
       }
@@ -233,18 +273,21 @@ export default function StudioEditor() {
       return true;
     });
 
-    if (!hasContent) {
-      toast('Story content cannot be empty. Please write some paragraphs.');
+    if (!hasRealContent) {
+      toast('Please write at least one paragraph before publishing.');
       return;
     }
 
     const ok = await performSave({ overrideStatus: 'published', silent: false });
     if (ok) {
-      toast('Story is now LIVE in the RISE Journal!');
+      toast('Published! Opening story preview…');
+      setTimeout(() => {
+        navigate(`/studio/preview/${currentId}`);
+      }, 700);
     }
   };
 
-  // Cover image upload via ImageKit
+  // Cover Image Upload via ImageKit
   const handleCoverUpload = async (file) => {
     if (!file) return;
     setUploadingCover(true);
@@ -252,15 +295,18 @@ export default function StudioEditor() {
       const reader = new FileReader();
       reader.onload = async (e) => {
         try {
-          const base64 = e.target.result;
-          const res = await uploadImage(base64, file.name);
+          const res = await uploadImage(e.target.result, file.name);
           if (res?.url) {
-            setCoverImage(res.url);
+            setCoverImage({
+              url: res.url,
+              fileId: res.fileId || '',
+              alt: '',
+            });
             markDirty();
-            toast('Cover image uploaded.');
+            toast('Cover image updated.');
           }
         } catch (err) {
-          toast(err.message || 'Image upload failed.');
+          toast(err.message || 'Cover upload failed.');
         } finally {
           setUploadingCover(false);
         }
@@ -268,11 +314,21 @@ export default function StudioEditor() {
       reader.readAsDataURL(file);
     } catch {
       setUploadingCover(false);
-      toast('Failed to process image file.');
+      toast('Error reading file.');
     }
   };
 
-  // Block manipulation helpers
+  // Remove Cover Image with unreferenced cleanup
+  const handleRemoveCover = async () => {
+    if (coverImage?.fileId) {
+      deleteImage(coverImage.fileId).catch(() => {});
+    }
+    setCoverImage(null);
+    markDirty();
+    toast('Cover image removed.');
+  };
+
+  // Block Manipulation Helpers
   const updateBlock = (index, updates) => {
     setBlocks((prev) => {
       const next = [...prev];
@@ -283,6 +339,11 @@ export default function StudioEditor() {
   };
 
   const removeBlock = (index) => {
+    const blockToRemove = blocks[index];
+    if (blockToRemove?.type === 'image' && blockToRemove.fileId) {
+      deleteImage(blockToRemove.fileId).catch(() => {});
+    }
+
     setBlocks((prev) => {
       if (prev.length <= 1) {
         return [createEmptyBlock('paragraph')];
@@ -290,32 +351,39 @@ export default function StudioEditor() {
       return prev.filter((_, i) => i !== index);
     });
     markDirty();
+
+    // Focus previous block
+    const prevIndex = Math.max(0, index - 1);
+    setTimeout(() => {
+      blockRefs.current[prevIndex]?.focus();
+    }, 50);
   };
 
   const moveBlock = (index, direction) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= blocks.length) return;
     setBlocks((prev) => {
-      const targetIndex = index + direction;
-      if (targetIndex < 0 || targetIndex >= prev.length) return prev;
       const next = [...prev];
       const temp = next[index];
       next[index] = next[targetIndex];
       next[targetIndex] = temp;
       return next;
     });
+    setActiveMenuBlockIndex(null);
     markDirty();
   };
 
   const duplicateBlock = (index) => {
+    const clone = {
+      ...blocks[index],
+      id: 'b_' + Math.random().toString(36).substring(2, 9),
+    };
     setBlocks((prev) => {
-      const blockToClone = prev[index];
-      const clone = {
-        ...blockToClone,
-        id: 'b_' + Math.random().toString(36).substring(2, 9),
-      };
       const next = [...prev];
       next.splice(index + 1, 0, clone);
       return next;
     });
+    setActiveMenuBlockIndex(null);
     markDirty();
   };
 
@@ -328,11 +396,140 @@ export default function StudioEditor() {
     });
     setSlashMenu(null);
     markDirty();
+
+    setTimeout(() => {
+      blockRefs.current[index + 1]?.focus();
+    }, 50);
   }, [markDirty]);
 
-  // Keyboard navigation for Slash Command Menu
+  // Transform block to another type
+  const transformBlock = useCallback((index, type, props = {}) => {
+    setBlocks((prev) => {
+      const existing = prev[index] || {};
+      const newBlock = createEmptyBlock(type, {
+        content: existing.content || '',
+        ...props,
+      });
+      const next = [...prev];
+      next[index] = newBlock;
+      return next;
+    });
+    setSlashMenu(null);
+    setActiveMenuBlockIndex(null);
+    markDirty();
+
+    setTimeout(() => {
+      blockRefs.current[index]?.focus();
+    }, 50);
+  }, [markDirty]);
+
+  // Keyboard navigation & markdown shortcuts within blocks
+  const handleBlockKeyDown = (e, index) => {
+    const block = blocks[index];
+    const text = block.content || '';
+
+    // Markdown Shortcut Triggers on Space
+    if (e.key === ' ' && block.type === 'paragraph') {
+      if (text === '#') {
+        e.preventDefault();
+        transformBlock(index, 'heading', { level: 1, content: '' });
+        return;
+      }
+      if (text === '##') {
+        e.preventDefault();
+        transformBlock(index, 'heading', { level: 2, content: '' });
+        return;
+      }
+      if (text === '###') {
+        e.preventDefault();
+        transformBlock(index, 'heading', { level: 3, content: '' });
+        return;
+      }
+      if (text === '>') {
+        e.preventDefault();
+        transformBlock(index, 'quote', { content: '' });
+        return;
+      }
+      if (text === '-' || text === '*') {
+        e.preventDefault();
+        transformBlock(index, 'bullet_list', { items: [''] });
+        return;
+      }
+      if (text === '1.') {
+        e.preventDefault();
+        transformBlock(index, 'numbered_list', { items: [''] });
+        return;
+      }
+    }
+
+    // Divider Shortcut on Enter: "---"
+    if (e.key === 'Enter' && text.trim() === '---') {
+      e.preventDefault();
+      transformBlock(index, 'divider');
+      insertBlockAfter(index, 'paragraph');
+      return;
+    }
+
+    // Slash command trigger
+    if (e.key === '/' && (!text.trim() || text.endsWith(' '))) {
+      const el = blockRefs.current[index];
+      const rect = el?.getBoundingClientRect();
+      setSlashMenu({
+        blockIndex: index,
+        filter: '',
+        selectedIndex: 0,
+        coords: rect ? { top: rect.bottom + window.scrollY, left: rect.left } : null,
+      });
+      return;
+    }
+
+    // Enter in Paragraph / Heading / Quote: creates new paragraph below
+    if (e.key === 'Enter' && !e.shiftKey && !slashMenu) {
+      if (block.type === 'paragraph' || block.type === 'heading' || block.type === 'quote') {
+        e.preventDefault();
+        insertBlockAfter(index, 'paragraph');
+        return;
+      }
+    }
+
+    // Backspace on empty block: remove and focus previous
+    if (e.key === 'Backspace' && !text.trim() && blocks.length > 1) {
+      e.preventDefault();
+      removeBlock(index);
+      return;
+    }
+
+    // Arrow Up at start of textarea: focus previous block
+    if (e.key === 'ArrowUp' && e.target.selectionStart === 0 && index > 0) {
+      e.preventDefault();
+      blockRefs.current[index - 1]?.focus();
+      return;
+    }
+
+    // Arrow Down at end of textarea: focus next block
+    if (
+      e.key === 'ArrowDown' &&
+      e.target.selectionEnd === text.length &&
+      index < blocks.length - 1
+    ) {
+      e.preventDefault();
+      blockRefs.current[index + 1]?.focus();
+      return;
+    }
+  };
+
+  // Slash Command Menu Keyboard Handler
   useEffect(() => {
     if (!slashMenu) return;
+
+    const filtered = BLOCK_TYPES.filter((b) => {
+      if (!slashMenu.filter) return true;
+      const q = slashMenu.filter.toLowerCase();
+      return (
+        b.label.toLowerCase().includes(q) ||
+        b.keywords.some((k) => k.includes(q))
+      );
+    });
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -341,40 +538,67 @@ export default function StudioEditor() {
         e.preventDefault();
         setSlashMenu((prev) => ({
           ...prev,
-          selectedIndex: (prev.selectedIndex + 1) % BLOCK_COMMANDS.length,
+          selectedIndex: (prev.selectedIndex + 1) % Math.max(1, filtered.length),
         }));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setSlashMenu((prev) => ({
           ...prev,
           selectedIndex:
-            (prev.selectedIndex - 1 + BLOCK_COMMANDS.length) % BLOCK_COMMANDS.length,
+            (prev.selectedIndex - 1 + filtered.length) % Math.max(1, filtered.length),
         }));
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const cmd = BLOCK_COMMANDS[slashMenu.selectedIndex];
-        if (cmd) {
-          const targetIndex = slashMenu.blockIndex;
-          // If current block is empty paragraph, transform it; else insert after
-          const currentB = blocks[targetIndex];
-          if (currentB && currentB.type === 'paragraph' && !currentB.content.trim()) {
-            setBlocks((prev) => {
-              const next = [...prev];
-              next[targetIndex] = createEmptyBlock(cmd.type, { level: cmd.level });
-              return next;
-            });
+        const selected = filtered[slashMenu.selectedIndex] || filtered[0];
+        if (selected) {
+          const idx = slashMenu.blockIndex;
+          const currentB = blocks[idx];
+          if (currentB && currentB.type === 'paragraph' && (!currentB.content.trim() || currentB.content === '/')) {
+            transformBlock(idx, selected.type, { level: selected.level });
           } else {
-            insertBlockAfter(targetIndex, cmd.type, { level: cmd.level });
+            insertBlockAfter(idx, selected.type, { level: selected.level });
           }
           setSlashMenu(null);
-          markDirty();
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [slashMenu, blocks, markDirty, insertBlockAfter]);
+  }, [slashMenu, blocks, insertBlockAfter, transformBlock]);
+
+  // Text selection listener for minimal inline formatting toolbar
+  const handleBlockSelect = (index) => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.toString().trim()) {
+      setInlineToolbar(null);
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    setInlineToolbar({
+      top: rect.top + window.scrollY - 44,
+      left: rect.left + rect.width / 2,
+      blockIndex: index,
+    });
+  };
+
+  const applyInlineFormat = (type) => {
+    if (type === 'bold') document.execCommand('bold');
+    if (type === 'italic') document.execCommand('italic');
+    if (type === 'code') {
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) {
+        document.execCommand('insertHTML', false, `<code>${selection.toString()}</code>`);
+      }
+    }
+    if (type === 'link') {
+      const url = prompt('Enter link URL:');
+      if (url) document.execCommand('createLink', false, url);
+    }
+    setInlineToolbar(null);
+    markDirty();
+  };
 
   if (loading) {
     return (
@@ -382,15 +606,17 @@ export default function StudioEditor() {
         <div className="flex flex-col items-center gap-4">
           <div className="w-8 h-8 rounded-full border-2 border-[#C8A15A]/30 border-t-[#C8A15A] animate-spin" />
           <p className="text-xs font-mono tracking-widest text-[#AAA394] uppercase">
-            Opening editorial studio…
+            Opening editorial newsroom…
           </p>
         </div>
       </div>
     );
   }
 
+  const coverUrl = coverImage?.url || (typeof coverImage === 'string' ? coverImage : null);
+
   return (
-    <div className="min-h-screen bg-[#080808] text-[#EEE9DC] selection:bg-[#C8A15A]/20 selection:text-[#EEE9DC]">
+    <div className="min-h-screen bg-[#080808] text-[#EEE9DC] selection:bg-[#C8A15A]/25 selection:text-[#EEE9DC]">
       {/* Toast Notification */}
       <AnimatePresence>
         {toastMessage && (
@@ -398,7 +624,7 @@ export default function StudioEditor() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed top-6 left-1/2 -translate-x-1/2 z-[600] px-4 py-2 bg-[#141414] border border-white/[0.1] text-xs font-mono tracking-wider text-[#EEE9DC] rounded shadow-2xl flex items-center gap-2"
+            className="fixed top-20 left-1/2 -translate-x-1/2 z-[600] px-4 py-2 bg-[#141414] border border-white/[0.1] text-xs font-mono tracking-wider text-[#EEE9DC] rounded shadow-2xl flex items-center gap-2"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A]" />
             {toastMessage}
@@ -406,143 +632,249 @@ export default function StudioEditor() {
         )}
       </AnimatePresence>
 
-      {/* Top Editorial Bar */}
-      <header className="sticky top-0 z-[150] bg-[#080808]/95 backdrop-blur border-b border-white/[0.08] px-4 sm:px-8 py-3">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
-          {/* Left: Back & Breadcrumb */}
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              to="/studio"
-              className="text-xs font-mono uppercase tracking-widest text-[#AAA394] hover:text-[#EEE9DC] transition-colors flex items-center gap-1.5 flex-shrink-0"
+      {/* Unsaved Changes Warning Modal */}
+      <AnimatePresence>
+        {showLeaveModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[700] bg-black/80 backdrop-blur-sm flex items-center justify-center px-6"
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-[#101010] border border-white/[0.08] rounded-md p-6 max-w-sm w-full shadow-2xl"
             >
-              <span>←</span>
-              <span className="hidden sm:inline">RISE STUDIO</span>
-              <span className="sm:hidden">STUDIO</span>
-            </Link>
-
-            <span className="text-white/20">/</span>
-
-            {/* Autosave Status Pill */}
-            <div className="flex items-center gap-2 text-xs font-mono">
-              {savingState === 'saving' && (
-                <span className="text-[#C8A15A] flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A] animate-pulse" />
-                  Saving…
-                </span>
-              )}
-              {savingState === 'saved' && (
-                <span className="text-[#AAA394]/60 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/60" />
-                  Saved {lastSaved ? `· ${lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
-                </span>
-              )}
-              {savingState === 'unsaved' && (
-                <span className="text-[#AAA394]/70 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500/60" />
-                  Unsaved changes
-                </span>
-              )}
-              {savingState === 'failed' && (
+              <h3 className="text-sm font-semibold tracking-wide text-[#EEE9DC] mb-2 font-mono uppercase">
+                Unsaved Changes
+              </h3>
+              <p className="text-xs text-[#AAA394] leading-relaxed mb-6 font-mono">
+                You have unsaved edits in this story. Leaving now will discard unsaved state.
+              </p>
+              <div className="flex gap-3 justify-end">
                 <button
-                  onClick={() => performSave({ silent: false })}
-                  className="text-red-400 hover:underline flex items-center gap-1.5"
+                  onClick={() => setShowLeaveModal(false)}
+                  className="px-4 py-2 rounded border border-white/[0.08] text-xs font-mono uppercase text-[#AAA394] hover:text-[#EEE9DC] transition-colors"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                  Save failed · Retry
+                  Stay
                 </button>
-              )}
-            </div>
-          </div>
+                <button
+                  onClick={() => {
+                    setShowLeaveModal(false);
+                    navigate('/studio');
+                  }}
+                  className="px-4 py-2 rounded bg-red-950/60 border border-red-800/40 text-xs font-mono uppercase text-red-300 hover:bg-red-900 transition-colors"
+                >
+                  Leave Without Saving
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-          {/* Right: Actions */}
-          <div className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0">
-            {/* Settings Toggle */}
+      {/* Floating Inline Formatting Toolbar */}
+      <AnimatePresence>
+        {inlineToolbar && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 8 }}
+            style={{
+              top: `${inlineToolbar.top}px`,
+              left: `${inlineToolbar.left}px`,
+              transform: 'translateX(-50%)',
+            }}
+            className="fixed z-[550] bg-[#141414] border border-white/[0.12] rounded-md px-1.5 py-1 flex items-center gap-1 shadow-2xl"
+          >
             <button
-              onClick={() => setShowSettings(!showSettings)}
-              className={`px-3 py-1.5 rounded text-xs font-mono tracking-wider transition-colors border ${
-                showSettings
-                  ? 'bg-white/[0.1] text-[#EEE9DC] border-white/20'
-                  : 'text-[#AAA394] hover:text-[#EEE9DC] border-transparent hover:border-white/[0.08]'
-              }`}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applyInlineFormat('bold');
+              }}
+              className="px-2 py-1 rounded text-xs font-bold text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
             >
-              Settings
+              B
             </button>
-
-            {/* Preview Button */}
-            {currentId && (
-              <Link
-                to={`/studio/preview/${currentId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="px-3 py-1.5 rounded border border-white/[0.08] hover:border-white/20 text-xs font-mono tracking-wider text-[#AAA394] hover:text-[#EEE9DC] transition-colors hidden sm:inline-flex items-center gap-1"
-              >
-                Preview ↗
-              </Link>
-            )}
-
-            {/* Save Draft */}
             <button
-              onClick={() => performSave({ overrideStatus: 'draft', silent: false })}
-              className="px-3.5 py-1.5 rounded border border-white/[0.1] hover:border-white/20 text-xs font-mono tracking-wider text-[#EEE9DC] bg-[#141414] hover:bg-[#181818] transition-colors uppercase"
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applyInlineFormat('italic');
+              }}
+              className="px-2 py-1 rounded text-xs italic text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
             >
-              Save Draft
+              I
             </button>
-
-            {/* Publish Button */}
             <button
-              onClick={handlePublish}
-              className="px-4 py-1.5 rounded bg-[#C8A15A] hover:bg-[#d8b068] text-[#080808] text-xs font-mono tracking-wider uppercase font-semibold transition-colors"
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applyInlineFormat('link');
+              }}
+              className="px-2 py-1 rounded text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
             >
-              {status === 'published' ? 'Update & Publish' : 'Publish'}
+              Link
             </button>
-          </div>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applyInlineFormat('code');
+              }}
+              className="px-2 py-1 rounded text-xs text-[#C8A15A] hover:bg-white/[0.08] transition-colors font-mono"
+            >
+              {'</>'}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Fixed Editorial Top Bar (64-72px) */}
+      <header className="sticky top-0 z-[200] h-16 bg-[#080808]/95 backdrop-blur-md border-b border-white/[0.08] px-4 sm:px-8 flex items-center justify-between">
+        {/* Left: Back Link */}
+        <div className="flex items-center gap-4 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (isDirty.current) {
+                setShowLeaveModal(true);
+              } else {
+                navigate('/studio');
+              }
+            }}
+            className="text-xs font-mono uppercase tracking-[0.2em] text-[#AAA394] hover:text-[#EEE9DC] flex items-center gap-1.5 transition-colors flex-shrink-0"
+          >
+            <span>←</span>
+            <span>JOURNAL</span>
+          </button>
+        </div>
+
+        {/* Center: Live Save Status */}
+        <div className="flex items-center gap-2 text-xs font-mono tracking-wider">
+          <span
+            className={`px-2 py-0.5 rounded text-[10px] uppercase font-mono tracking-widest ${
+              status === 'published'
+                ? 'bg-emerald-950/60 border border-emerald-800/40 text-emerald-300'
+                : status === 'hidden'
+                ? 'bg-amber-950/60 border border-amber-800/40 text-amber-300'
+                : 'bg-white/[0.05] border border-white/[0.08] text-[#AAA394]'
+            }`}
+          >
+            {status}
+          </span>
+
+          <span className="text-[#AAA394]/30">·</span>
+
+          {savingState === 'saving' && (
+            <span className="text-[#C8A15A] flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A] animate-pulse" />
+              SAVING...
+            </span>
+          )}
+          {savingState === 'saved' && (
+            <span className="text-[#AAA394]/60 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/60" />
+              SAVED {lastSaved ? `· ${lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+            </span>
+          )}
+          {savingState === 'unsaved' && (
+            <span className="text-amber-400/80 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400/80" />
+              UNSAVED
+            </span>
+          )}
+          {savingState === 'failed' && (
+            <button
+              onClick={() => performSave({ silent: false })}
+              className="text-red-400 hover:underline flex items-center gap-1.5"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+              SAVE FAILED — RETRY
+            </button>
+          )}
+        </div>
+
+        {/* Right: Actions */}
+        <div className="flex items-center gap-3 flex-shrink-0">
+          {/* Settings Drawer Button */}
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className={`px-3 py-1.5 rounded text-xs font-mono tracking-wider transition-colors border ${
+              showSettings
+                ? 'bg-white/[0.1] text-[#EEE9DC] border-white/20'
+                : 'text-[#AAA394] hover:text-[#EEE9DC] border-transparent hover:border-white/[0.08]'
+            }`}
+          >
+            SETTINGS
+          </button>
+
+          {/* Preview Button */}
+          {currentId && (
+            <Link
+              to={`/studio/preview/${currentId}`}
+              target="_blank"
+              rel="noreferrer"
+              className="px-3.5 py-1.5 rounded border border-white/[0.08] hover:border-white/20 text-xs font-mono tracking-wider text-[#AAA394] hover:text-[#EEE9DC] transition-colors hidden sm:inline-flex items-center gap-1 uppercase"
+            >
+              PREVIEW ↗
+            </Link>
+          )}
+
+          {/* Save Draft */}
+          <button
+            onClick={() => performSave({ overrideStatus: 'draft', silent: false })}
+            className="px-3.5 py-1.5 rounded border border-white/[0.1] hover:border-white/20 text-xs font-mono tracking-wider text-[#EEE9DC] bg-[#141414] hover:bg-[#181818] transition-colors uppercase"
+          >
+            SAVE DRAFT
+          </button>
+
+          {/* Publish Button */}
+          <button
+            onClick={handlePublish}
+            className="px-4 py-1.5 rounded bg-[#C8A15A] hover:bg-[#D4AF37] text-[#080808] text-xs font-mono tracking-wider uppercase font-semibold transition-colors"
+          >
+            {status === 'published' ? 'UPDATE' : 'PUBLISH'}
+          </button>
         </div>
       </header>
 
-      {/* Main Studio Editor Workspace */}
-      <div className="max-w-4xl mx-auto px-6 py-12">
+      {/* Writing Canvas (Strict 680px – 760px Centered) */}
+      <main className="max-w-[740px] mx-auto px-6 pt-10 pb-36">
         {/* Cover Image Section */}
-        <div className="mb-10">
-          {coverImage ? (
-            <div className="relative group rounded-md overflow-hidden border border-white/[0.08] bg-[#101010] max-h-[460px]">
+        <div className="mb-12">
+          {coverUrl ? (
+            <div className="relative group rounded-sm overflow-hidden border border-white/[0.08] bg-[#101010]">
               <img
-                src={coverImage}
-                alt="Story cover"
+                src={coverUrl}
+                alt={coverImage?.alt || 'Story Cover'}
                 className="w-full h-auto object-cover max-h-[460px]"
               />
-              <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
+              <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2 bg-[#080808]/80 backdrop-blur-sm p-1.5 rounded border border-white/[0.1]">
                 <button
                   type="button"
-                  onClick={() => coverFileInputRef.current?.click()}
-                  className="px-3.5 py-1.5 rounded bg-[#101010] border border-white/20 text-xs font-mono uppercase tracking-wider text-[#EEE9DC] hover:border-[#C8A15A] transition-colors"
+                  onClick={() => coverInputRef.current?.click()}
+                  className="px-2.5 py-1 rounded text-[11px] font-mono uppercase tracking-wider text-[#EEE9DC] hover:text-[#C8A15A] transition-colors"
                 >
-                  Replace Cover
+                  Replace
                 </button>
+                <span className="text-white/20">·</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setCoverImage(null);
-                    markDirty();
-                  }}
-                  className="px-3.5 py-1.5 rounded bg-red-950/80 border border-red-800/40 text-xs font-mono uppercase tracking-wider text-red-300 hover:bg-red-900 transition-colors"
+                  onClick={handleRemoveCover}
+                  className="px-2.5 py-1 rounded text-[11px] font-mono uppercase tracking-wider text-red-400 hover:text-red-300 transition-colors"
                 >
                   Remove
                 </button>
               </div>
             </div>
           ) : (
-            <div
-              onClick={() => coverFileInputRef.current?.click()}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const file = e.dataTransfer.files?.[0];
-                if (file) handleCoverUpload(file);
-              }}
-              className="border border-dashed border-white/[0.12] hover:border-[#C8A15A]/40 rounded-md p-8 text-center cursor-pointer transition-colors bg-[#101010]/30 hover:bg-[#101010]/60 group"
-            >
+            <div className="pt-4">
               <input
-                ref={coverFileInputRef}
+                ref={coverInputRef}
                 type="file"
                 accept="image/*"
                 className="hidden"
@@ -551,198 +883,345 @@ export default function StudioEditor() {
                   if (file) handleCoverUpload(file);
                 }}
               />
-              {uploadingCover ? (
-                <div className="flex items-center justify-center gap-2 text-xs font-mono text-[#C8A15A]">
-                  <span className="w-2 h-2 rounded-full bg-[#C8A15A] animate-ping" />
-                  Uploading cover to ImageKit…
-                </div>
-              ) : (
-                <div>
-                  <p className="text-xs font-mono uppercase tracking-widest text-[#AAA394] group-hover:text-[#EEE9DC] transition-colors">
-                    + Add a cinematic cover image
-                  </p>
-                  <span className="text-[10px] font-mono text-[#AAA394]/40 mt-1 block">
-                    Supports high-resolution PNG, JPG, WebP via ImageKit
-                  </span>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => coverInputRef.current?.click()}
+                disabled={uploadingCover}
+                className="text-xs font-mono uppercase tracking-widest text-[#AAA394] hover:text-[#C8A15A] transition-colors flex items-center gap-2 py-2"
+              >
+                <span>+</span>
+                <span>{uploadingCover ? 'UPLOADING TO IMAGEKIT…' : 'ADD COVER IMAGE'}</span>
+              </button>
             </div>
           )}
         </div>
 
-        {/* Title & Subtitle Area */}
-        <div className="mb-8">
+        {/* Editorial Article Header */}
+        <header className="mb-10">
+          {/* Large Editorial Title (64-80px desktop, no border, no chrome) */}
           <textarea
-            ref={titleTextareaRef}
+            ref={titleRef}
             rows={1}
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
+              autoResizeTextarea(e.target);
               markDirty();
             }}
-            placeholder="Story Title…"
-            className="w-full bg-transparent resize-none overflow-hidden text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-tight border-none p-0"
+            placeholder="Story title..."
+            className="w-full bg-transparent resize-none overflow-hidden text-4xl sm:text-5xl md:text-[64px] font-bold tracking-tight text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-[1.1] border-none p-0 selection:bg-[#C8A15A]/25"
           />
 
-          <input
-            type="text"
-            value={subtitle}
-            onChange={(e) => {
-              setSubtitle(e.target.value);
-              markDirty();
-            }}
-            placeholder="Add an editorial subtitle or excerpt…"
-            className="w-full bg-transparent text-base sm:text-lg text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none mt-3 border-none p-0 font-light"
-          />
-
-          <div className="flex items-center gap-3 text-xs font-mono text-[#AAA394]/50 tracking-wider mt-4 pb-6 border-b border-white/[0.06]">
-            <span>{readingTime}</span>
-            <span>·</span>
-            <span>Type "/" for block commands</span>
+          {/* Subtitle / Excerpt (22-26px desktop, muted ivory, no border) */}
+          <div className="mt-5">
+            <textarea
+              ref={subtitleRef}
+              rows={1}
+              value={subtitle}
+              onChange={(e) => {
+                setSubtitle(e.target.value);
+                autoResizeTextarea(e.target);
+                markDirty();
+              }}
+              placeholder="Add an editorial subtitle or excerpt..."
+              className="w-full bg-transparent resize-none overflow-hidden text-xl sm:text-2xl text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none leading-relaxed border-none p-0 font-light selection:bg-[#C8A15A]/25"
+            />
           </div>
-        </div>
 
-        {/* Structured Canonical Block Editor */}
-        <div className="space-y-6">
+          {/* Article Meta: Category Picker + Live Reading Time */}
+          <div className="flex items-center flex-wrap gap-3 text-xs font-mono text-[#AAA394] uppercase tracking-[0.16em] mt-8 relative">
+            {/* Interactive Category Selector */}
+            <div className="relative" ref={categoryMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowCategoryMenu(!showCategoryMenu)}
+                className="text-[#C8A15A] hover:text-[#D4AF37] font-semibold flex items-center gap-1.5 transition-colors"
+              >
+                <span>{category}</span>
+                <span className="text-[10px]">▾</span>
+              </button>
+
+              <AnimatePresence>
+                {showCategoryMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.95, y: 4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: 4 }}
+                    className="absolute left-0 top-full mt-2 z-50 w-48 bg-[#101010] border border-white/[0.08] rounded-md py-1 shadow-2xl"
+                  >
+                    <div className="px-3 py-1 text-[9px] font-mono uppercase tracking-widest text-[#AAA394]/50 border-b border-white/[0.06]">
+                      Select Category
+                    </div>
+                    {JOURNAL_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setCategory(cat);
+                          setShowCategoryMenu(false);
+                          markDirty();
+                        }}
+                        className={`w-full text-left px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${
+                          category === cat
+                            ? 'text-[#C8A15A] bg-[#181818]'
+                            : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#141414]'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <span className="text-[#AAA394]/30">·</span>
+            <span>{readingTime}</span>
+          </div>
+
+          {/* Editorial Hairline Divider */}
+          <div className="mt-8 pt-8 border-b border-white/[0.08]" />
+        </header>
+
+        {/* Continuous Article Body (One Document Feel) */}
+        <div className="space-y-6 relative">
           {blocks.map((block, index) => (
             <div
-              key={block.id || index}
-              className="group relative rounded px-2 -mx-2 transition-colors hover:bg-white/[0.01]"
+              key={block.id}
+              onMouseEnter={() => setHoveredBlockIndex(index)}
+              onMouseLeave={() => setHoveredBlockIndex(null)}
+              className="relative group/block transition-colors"
             >
-              {/* Floating Side Block Toolbar (appears on hover) */}
-              <div className="absolute -left-12 top-1.5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 z-20">
+              {/* Subtle Between-Blocks Hover Insert Line */}
+              <div
+                onMouseEnter={() => setInsertLineIndex(index)}
+                onMouseLeave={() => setInsertLineIndex(null)}
+                className="absolute -top-3 left-0 right-0 h-6 z-10 flex items-center justify-center cursor-pointer group/line opacity-0 hover:opacity-100 transition-opacity"
+              >
+                <div className="w-full h-px bg-white/[0.08] group-hover/line:bg-[#C8A15A]/40 transition-colors" />
                 <button
                   type="button"
-                  title="Move Up"
-                  disabled={index === 0}
-                  onClick={() => moveBlock(index, -1)}
-                  className="w-5 h-5 rounded flex items-center justify-center bg-[#141414] border border-white/[0.08] text-[10px] text-[#AAA394] hover:text-[#EEE9DC] disabled:opacity-20"
+                  onClick={() => insertBlockAfter(index - 1, 'paragraph')}
+                  className="absolute px-2 py-0.5 rounded-full bg-[#101010] border border-white/[0.1] text-[10px] font-mono text-[#AAA394] hover:text-[#C8A15A] hover:border-[#C8A15A]/40 transition-colors"
+                  title="Insert block here"
                 >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  title="Move Down"
-                  disabled={index === blocks.length - 1}
-                  onClick={() => moveBlock(index, 1)}
-                  className="w-5 h-5 rounded flex items-center justify-center bg-[#141414] border border-white/[0.08] text-[10px] text-[#AAA394] hover:text-[#EEE9DC] disabled:opacity-20"
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  title="Duplicate Block"
-                  onClick={() => duplicateBlock(index)}
-                  className="w-5 h-5 rounded flex items-center justify-center bg-[#141414] border border-white/[0.08] text-[10px] text-[#AAA394] hover:text-[#C8A15A]"
-                >
-                  ⧉
-                </button>
-                <button
-                  type="button"
-                  title="Delete Block"
-                  onClick={() => removeBlock(index)}
-                  className="w-5 h-5 rounded flex items-center justify-center bg-[#141414] border border-white/[0.08] text-[10px] text-[#AAA394] hover:text-red-400"
-                >
-                  ✕
+                  +
                 </button>
               </div>
 
-              {/* Block Component by Type */}
-              {block.type === 'heading' && (
+              {/* Left Gutter Contextual Control (Subtle ⋮⋮ & + appearing on hover/focus) */}
+              <div
+                className={`absolute -left-12 top-1.5 transition-opacity flex items-center gap-1 z-30 block-menu-container ${
+                  hoveredBlockIndex === index || activeMenuBlockIndex === index
+                    ? 'opacity-100'
+                    : 'opacity-0'
+                }`}
+              >
+                <button
+                  type="button"
+                  title="Add block below"
+                  onClick={() => insertBlockAfter(index, 'paragraph')}
+                  className="w-5 h-5 rounded flex items-center justify-center text-[#AAA394] hover:text-[#EEE9DC] text-xs font-mono transition-colors"
+                >
+                  +
+                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    title="Block options"
+                    onClick={() =>
+                      setActiveMenuBlockIndex(
+                        activeMenuBlockIndex === index ? null : index
+                      )
+                    }
+                    className="w-5 h-5 rounded flex items-center justify-center text-[#AAA394] hover:text-[#EEE9DC] text-xs font-mono transition-colors"
+                  >
+                    ⋮⋮
+                  </button>
+
+                  {/* Contextual Options Popover */}
+                  <AnimatePresence>
+                    {activeMenuBlockIndex === index && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: 4 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.95, y: 4 }}
+                        className="absolute left-0 top-full mt-1 w-44 bg-[#101010] border border-white/[0.1] rounded-md py-1 shadow-2xl z-50 text-xs font-mono"
+                      >
+                        <button
+                          type="button"
+                          disabled={index === 0}
+                          onClick={() => moveBlock(index, -1)}
+                          className="w-full text-left px-3 py-1.5 text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors disabled:opacity-30"
+                        >
+                          ↑ Move Up
+                        </button>
+                        <button
+                          type="button"
+                          disabled={index === blocks.length - 1}
+                          onClick={() => moveBlock(index, 1)}
+                          className="w-full text-left px-3 py-1.5 text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors disabled:opacity-30"
+                        >
+                          ↓ Move Down
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => duplicateBlock(index)}
+                          className="w-full text-left px-3 py-1.5 text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors"
+                        >
+                          ⧉ Duplicate
+                        </button>
+                        <div className="border-t border-white/[0.06] my-1" />
+                        <button
+                          type="button"
+                          onClick={() => removeBlock(index)}
+                          className="w-full text-left px-3 py-1.5 text-red-400 hover:bg-red-950/40 transition-colors"
+                        >
+                          ✕ Delete Block
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+
+              {/* Seamless Block Editor Rendering */}
+
+              {/* 1. Paragraph Block (Continuous editorial text) */}
+              {block.type === 'paragraph' && (
                 <div>
+                  <textarea
+                    ref={(el) => (blockRefs.current[index] = el)}
+                    rows={1}
+                    value={block.content || ''}
+                    onSelect={() => handleBlockSelect(index)}
+                    onChange={(e) => {
+                      updateBlock(index, { content: e.target.value });
+                      autoResizeTextarea(e.target);
+                    }}
+                    onKeyDown={(e) => handleBlockKeyDown(e, index)}
+                    placeholder={index === 0 ? "Tell your story... Type '/' for commands" : '...'}
+                    className="w-full bg-transparent resize-none overflow-hidden text-[18px] sm:text-[19px] md:text-[20px] text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-[1.8] font-normal border-none p-0 selection:bg-[#C8A15A]/25"
+                  />
+                </div>
+              )}
+
+              {/* 2. Heading Block (H1, H2, H3) */}
+              {block.type === 'heading' && (
+                <div className="mt-8 mb-3">
                   <input
+                    ref={(el) => (blockRefs.current[index] = el)}
                     type="text"
                     value={block.content || ''}
                     onChange={(e) => updateBlock(index, { content: e.target.value })}
-                    placeholder={`Heading ${block.level || 2}…`}
-                    className={`w-full bg-transparent text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none font-bold tracking-tight ${
+                    onKeyDown={(e) => handleBlockKeyDown(e, index)}
+                    placeholder={`Heading ${block.level || 2}...`}
+                    className={`w-full bg-transparent text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none font-bold tracking-tight border-none p-0 selection:bg-[#C8A15A]/25 ${
                       block.level === 1
-                        ? 'text-2xl sm:text-3xl mt-6 mb-2'
+                        ? 'text-3xl sm:text-4xl md:text-[52px] leading-[1.15]'
                         : block.level === 3
-                        ? 'text-lg sm:text-xl mt-4 mb-2'
-                        : 'text-xl sm:text-2xl mt-5 mb-2'
+                        ? 'text-xl sm:text-2xl md:text-[28px] leading-snug'
+                        : 'text-2xl sm:text-3xl md:text-[38px] leading-snug'
                     }`}
                   />
                 </div>
               )}
 
-              {block.type === 'paragraph' && (
-                <div>
+              {/* 3. Quote Block */}
+              {block.type === 'quote' && (
+                <div className="my-8 pl-6 sm:pl-8 border-l-2 border-[#C8A15A]">
                   <textarea
+                    ref={(el) => (blockRefs.current[index] = el)}
                     rows={2}
                     value={block.content || ''}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      updateBlock(index, { content: val });
-                      if (val === '/') {
-                        setSlashMenu({ blockIndex: index, query: '', selectedIndex: 0 });
-                      } else if (slashMenu && !val.includes('/')) {
-                        setSlashMenu(null);
-                      }
+                      updateBlock(index, { content: e.target.value });
+                      autoResizeTextarea(e.target);
                     }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !slashMenu) {
-                        e.preventDefault();
-                        insertBlockAfter(index, 'paragraph');
-                      }
-                    }}
-                    placeholder="Write your story… Type '/' for commands"
-                    className="w-full bg-transparent resize-y text-[17px] sm:text-[18px] text-[#C8BFAE] placeholder-[#AAA394]/25 focus:outline-none leading-[1.85] font-normal"
-                  />
-                </div>
-              )}
-
-              {block.type === 'quote' && (
-                <div className="pl-6 border-l-2 border-[#C8A15A] my-4">
-                  <textarea
-                    rows={2}
-                    value={block.content || ''}
-                    onChange={(e) => updateBlock(index, { content: e.target.value })}
-                    placeholder="Enter pull quote…"
-                    className="w-full bg-transparent resize-none text-xl sm:text-2xl italic font-serif text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none"
+                    onKeyDown={(e) => handleBlockKeyDown(e, index)}
+                    placeholder="Enter pull quote..."
+                    className="w-full bg-transparent resize-none overflow-hidden text-xl sm:text-2xl font-serif italic text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-relaxed border-none p-0 selection:bg-[#C8A15A]/25"
                   />
                   <input
                     type="text"
                     value={block.citation || ''}
                     onChange={(e) => updateBlock(index, { citation: e.target.value })}
-                    placeholder="— Citation / Author (optional)"
-                    className="w-full bg-transparent text-xs font-mono uppercase tracking-wider text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none mt-2"
+                    placeholder="— Citation / Source"
+                    className="w-full bg-transparent text-xs font-mono uppercase tracking-widest text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none mt-2 border-none p-0"
                   />
                 </div>
               )}
 
+              {/* 4. Image Block */}
               {block.type === 'image' && (
-                <div className="my-4 p-4 rounded-md border border-white/[0.08] bg-[#101010]">
+                <div className="my-8">
                   {block.url ? (
-                    <div>
+                    <figure className="relative group/img rounded-sm overflow-hidden border border-white/[0.08] bg-[#101010]">
                       <img
                         src={block.url}
-                        alt={block.alt || 'Story block'}
-                        className="w-full h-auto max-h-[500px] object-cover rounded mb-3"
+                        alt={block.alt || 'Story visual'}
+                        className="w-full h-auto object-cover max-h-[640px]"
                       />
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="absolute top-3 right-3 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center gap-2 bg-[#080808]/80 backdrop-blur-sm p-1.5 rounded border border-white/[0.1]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const input = document.createElement('input');
+                            input.type = 'file';
+                            input.accept = 'image/*';
+                            input.onchange = async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              const reader = new FileReader();
+                              reader.onload = async (ev) => {
+                                const oldId = block.fileId;
+                                const res = await uploadImage(ev.target.result, f.name);
+                                if (res?.url) {
+                                  updateBlock(index, { url: res.url, fileId: res.fileId });
+                                  if (oldId) deleteImage(oldId).catch(() => {});
+                                  toast('Image replaced.');
+                                }
+                              };
+                              reader.readAsDataURL(f);
+                            };
+                            input.click();
+                          }}
+                          className="px-2 py-0.5 text-[10px] font-mono uppercase text-[#EEE9DC] hover:text-[#C8A15A]"
+                        >
+                          Replace
+                        </button>
+                        <span className="text-white/20">·</span>
+                        <button
+                          type="button"
+                          onClick={() => removeBlock(index)}
+                          className="px-2 py-0.5 text-[10px] font-mono uppercase text-red-400 hover:text-red-300"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <div className="p-3 bg-[#0c0c0c] border-t border-white/[0.06] flex items-center gap-3">
                         <input
                           type="text"
                           value={block.caption || ''}
                           onChange={(e) => updateBlock(index, { caption: e.target.value })}
-                          placeholder="Caption (optional)…"
-                          className="bg-[#141414] border border-white/[0.08] rounded px-3 py-1.5 text-xs text-[#EEE9DC] font-mono focus:outline-none"
+                          placeholder="Add caption (optional)..."
+                          className="flex-1 bg-transparent text-xs font-mono text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none italic"
                         />
                         <input
                           type="text"
                           value={block.alt || ''}
                           onChange={(e) => updateBlock(index, { alt: e.target.value })}
-                          placeholder="Alt text (for accessibility)…"
-                          className="bg-[#141414] border border-white/[0.08] rounded px-3 py-1.5 text-xs text-[#EEE9DC] font-mono focus:outline-none"
+                          placeholder="Alt text"
+                          className="w-36 bg-transparent text-xs font-mono text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none"
                         />
                       </div>
-                    </div>
+                    </figure>
                   ) : (
-                    <div className="text-center py-6">
+                    <div className="border border-dashed border-white/[0.1] hover:border-[#C8A15A]/40 rounded-sm p-6 text-center transition-colors">
                       <input
                         type="file"
                         accept="image/*"
-                        id={`block-img-${index}`}
+                        id={`upload-block-${block.id}`}
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
@@ -756,19 +1235,19 @@ export default function StudioEditor() {
                                 toast('Image uploaded to ImageKit.');
                               }
                             } catch (err) {
-                              toast(err.message || 'Image upload failed');
+                              toast(err.message || 'Upload failed.');
                             }
                           };
                           reader.readAsDataURL(file);
                         }}
                       />
                       <label
-                        htmlFor={`block-img-${index}`}
-                        className="cursor-pointer text-xs font-mono uppercase tracking-wider text-[#C8A15A] border border-[#C8A15A]/30 px-4 py-2 rounded inline-block hover:bg-[#C8A15A] hover:text-[#080808] transition-colors"
+                        htmlFor={`upload-block-${block.id}`}
+                        className="cursor-pointer text-xs font-mono uppercase tracking-widest text-[#C8A15A] hover:underline"
                       >
-                        Upload Image via ImageKit
+                        + Upload Image via ImageKit
                       </label>
-                      <p className="text-[10px] font-mono text-[#AAA394]/40 mt-2">
+                      <p className="text-[10px] font-mono text-[#AAA394]/40 mt-1">
                         Or paste external image URL below
                       </p>
                       <input
@@ -779,33 +1258,19 @@ export default function StudioEditor() {
                             updateBlock(index, { url: e.target.value });
                           }
                         }}
-                        className="mt-2 w-full max-w-md mx-auto bg-[#141414] border border-white/[0.08] rounded px-3 py-1 text-xs text-[#EEE9DC] font-mono focus:outline-none"
+                        className="mt-2 w-full max-w-sm mx-auto bg-[#141414] border border-white/[0.08] rounded px-3 py-1 text-xs text-[#EEE9DC] font-mono focus:outline-none"
                       />
                     </div>
                   )}
                 </div>
               )}
 
-              {block.type === 'video' && (
-                <div className="my-4 p-4 rounded-md border border-white/[0.08] bg-[#101010]">
-                  <label className="text-[10px] font-mono uppercase tracking-wider text-[#C8A15A] block mb-2">
-                    Video URL (YouTube or Vimeo)
-                  </label>
-                  <input
-                    type="url"
-                    value={block.url || ''}
-                    onChange={(e) => updateBlock(index, { url: e.target.value })}
-                    placeholder="https://www.youtube.com/watch?v=... or https://vimeo.com/..."
-                    className="w-full bg-[#141414] border border-white/[0.08] rounded px-3 py-2 text-xs text-[#EEE9DC] font-mono focus:outline-none focus:border-white/20"
-                  />
-                </div>
-              )}
-
+              {/* 5. Bullet List */}
               {block.type === 'bullet_list' && (
-                <div className="my-4 pl-2 space-y-2">
+                <div className="my-6 pl-2 space-y-2">
                   {(block.items || ['']).map((item, itemIdx) => (
-                    <div key={itemIdx} className="flex items-center gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A] flex-shrink-0" />
+                    <div key={itemIdx} className="flex items-start gap-3">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A] mt-3 flex-shrink-0" />
                       <input
                         type="text"
                         value={item}
@@ -826,19 +1291,20 @@ export default function StudioEditor() {
                             updateBlock(index, { items: nextItems });
                           }
                         }}
-                        placeholder="List item…"
-                        className="flex-1 bg-transparent text-[17px] text-[#C8BFAE] focus:outline-none"
+                        placeholder="List item..."
+                        className="flex-1 bg-transparent text-[18px] text-[#EEE9DC] focus:outline-none border-none p-0"
                       />
                     </div>
                   ))}
                 </div>
               )}
 
+              {/* 6. Numbered List */}
               {block.type === 'numbered_list' && (
-                <div className="my-4 pl-2 space-y-2">
+                <div className="my-6 pl-2 space-y-2">
                   {(block.items || ['']).map((item, itemIdx) => (
-                    <div key={itemIdx} className="flex items-center gap-2">
-                      <span className="text-xs font-mono text-[#C8A15A] w-5 flex-shrink-0">
+                    <div key={itemIdx} className="flex items-start gap-3">
+                      <span className="font-mono text-xs text-[#C8A15A] mt-1.5 w-5 flex-shrink-0">
                         {String(itemIdx + 1).padStart(2, '0')}.
                       </span>
                       <input
@@ -861,86 +1327,117 @@ export default function StudioEditor() {
                             updateBlock(index, { items: nextItems });
                           }
                         }}
-                        placeholder="List item…"
-                        className="flex-1 bg-transparent text-[17px] text-[#C8BFAE] focus:outline-none"
+                        placeholder="List item..."
+                        className="flex-1 bg-transparent text-[18px] text-[#EEE9DC] focus:outline-none border-none p-0"
                       />
                     </div>
                   ))}
                 </div>
               )}
 
+              {/* 7. Code Block */}
               {block.type === 'code' && (
-                <div className="my-4 rounded-md overflow-hidden border border-white/[0.08] bg-[#0C0C0C]">
-                  <div className="px-4 py-1.5 bg-[#141414] border-b border-white/[0.06] flex items-center justify-between">
+                <div className="my-8 rounded-sm overflow-hidden border border-white/[0.08] bg-[#0C0C0C]">
+                  <div className="px-4 py-1.5 bg-[#141414] border-b border-white/[0.06] flex items-center justify-between text-xs font-mono">
                     <input
                       type="text"
                       value={block.language || 'javascript'}
                       onChange={(e) => updateBlock(index, { language: e.target.value })}
-                      placeholder="language (e.g. javascript, python)"
-                      className="bg-transparent text-[10px] font-mono uppercase tracking-widest text-[#C8A15A] focus:outline-none"
+                      placeholder="language (e.g. typescript, python)"
+                      className="bg-transparent text-[10px] uppercase tracking-widest text-[#C8A15A] focus:outline-none"
                     />
                   </div>
                   <textarea
                     rows={4}
                     value={block.code || ''}
-                    onChange={(e) => updateBlock(index, { code: e.target.value })}
-                    placeholder="// write or paste code here..."
-                    className="w-full p-4 bg-transparent font-mono text-xs leading-relaxed text-[#EEE9DC] focus:outline-none resize-y"
+                    onChange={(e) => {
+                      updateBlock(index, { code: e.target.value });
+                      autoResizeTextarea(e.target);
+                    }}
+                    placeholder="// paste code here..."
+                    className="w-full p-4 bg-transparent font-mono text-xs leading-relaxed text-[#EEE9DC] focus:outline-none resize-none"
                   />
                 </div>
               )}
 
+              {/* 8. Callout Block */}
               {block.type === 'callout' && (
-                <div className="my-4 p-4 rounded-md border-l-2 border-[#C8A15A] bg-[#141414] border border-white/[0.06]">
+                <div className="my-8 p-6 rounded-sm border-l-2 border-[#C8A15A] bg-[#121212] border border-white/[0.04]">
                   <input
                     type="text"
                     value={block.title || ''}
                     onChange={(e) => updateBlock(index, { title: e.target.value })}
-                    placeholder="Callout Title (optional)…"
-                    className="w-full bg-transparent text-xs font-mono uppercase tracking-wider text-[#EEE9DC] font-semibold focus:outline-none mb-2"
+                    placeholder="Callout title (optional)..."
+                    className="w-full bg-transparent text-xs font-mono uppercase tracking-wider text-[#EEE9DC] font-semibold focus:outline-none mb-2 border-none p-0"
                   />
                   <textarea
                     rows={2}
                     value={block.content || ''}
-                    onChange={(e) => updateBlock(index, { content: e.target.value })}
-                    placeholder="Callout text…"
-                    className="w-full bg-transparent resize-none text-[15px] text-[#C8BFAE] focus:outline-none leading-relaxed"
+                    onChange={(e) => {
+                      updateBlock(index, { content: e.target.value });
+                      autoResizeTextarea(e.target);
+                    }}
+                    placeholder="Callout content..."
+                    className="w-full bg-transparent resize-none text-[16px] text-[#C8BFAE] focus:outline-none leading-relaxed border-none p-0"
                   />
                 </div>
               )}
 
+              {/* 9. Video Block */}
+              {block.type === 'video' && (
+                <div className="my-8 p-4 rounded-sm border border-white/[0.08] bg-[#101010]">
+                  <label className="text-[10px] font-mono uppercase tracking-wider text-[#C8A15A] block mb-2">
+                    Video Embed (YouTube or Vimeo)
+                  </label>
+                  <input
+                    type="url"
+                    value={block.url || ''}
+                    onChange={(e) => updateBlock(index, { url: e.target.value })}
+                    placeholder="https://www.youtube.com/watch?v=... or https://vimeo.com/..."
+                    className="w-full bg-[#141414] border border-white/[0.08] rounded px-3 py-2 text-xs text-[#EEE9DC] font-mono focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {/* 10. Divider Block */}
               {block.type === 'divider' && (
-                <div className="my-8 py-2 flex items-center justify-center gap-2">
+                <div className="my-12 py-2 flex items-center justify-center gap-2">
                   <span className="h-px flex-1 bg-white/[0.08]" />
                   <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A]/60" />
                   <span className="h-px flex-1 bg-white/[0.08]" />
                 </div>
               )}
 
-              {/* Slash Command Autocomplete Popover */}
+              {/* Floating Slash Command Menu Popover */}
               {slashMenu && slashMenu.blockIndex === index && (
-                <div className="absolute left-0 top-full mt-1 z-50 w-72 rounded-md bg-[#101010] border border-white/[0.1] shadow-2xl overflow-hidden py-1 max-h-80 overflow-y-auto">
+                <div className="absolute left-0 top-full mt-2 z-50 w-72 rounded-md bg-[#101010] border border-white/[0.1] shadow-2xl overflow-hidden py-1 max-h-80 overflow-y-auto">
                   <div className="px-3 py-1.5 border-b border-white/[0.06] text-[10px] font-mono uppercase tracking-wider text-[#AAA394]/60">
-                    Insert Block
+                    INSERT BLOCK
                   </div>
-                  {BLOCK_COMMANDS.map((cmd, cmdIdx) => (
+                  {BLOCK_TYPES.filter((b) => {
+                    if (!slashMenu.filter) return true;
+                    const q = slashMenu.filter.toLowerCase();
+                    return (
+                      b.label.toLowerCase().includes(q) ||
+                      b.keywords.some((k) => k.includes(q))
+                    );
+                  }).map((cmd, cmdIdx) => (
                     <button
                       key={cmd.label}
                       type="button"
                       onMouseDown={(e) => {
                         e.preventDefault();
                         const currentB = blocks[index];
-                        if (currentB && currentB.type === 'paragraph' && !currentB.content.trim()) {
-                          setBlocks((prev) => {
-                            const next = [...prev];
-                            next[index] = createEmptyBlock(cmd.type, { level: cmd.level });
-                            return next;
-                          });
+                        if (
+                          currentB &&
+                          currentB.type === 'paragraph' &&
+                          (!currentB.content.trim() || currentB.content === '/')
+                        ) {
+                          transformBlock(index, cmd.type, { level: cmd.level });
                         } else {
                           insertBlockAfter(index, cmd.type, { level: cmd.level });
                         }
                         setSlashMenu(null);
-                        markDirty();
                       }}
                       className={`w-full text-left px-3 py-2 flex items-center gap-3 transition-colors ${
                         slashMenu.selectedIndex === cmdIdx
@@ -963,21 +1460,10 @@ export default function StudioEditor() {
               )}
             </div>
           ))}
-
-          {/* Add Block Button at Bottom */}
-          <div className="pt-6 border-t border-white/[0.06] flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => insertBlockAfter(blocks.length - 1, 'paragraph')}
-              className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#AAA394] hover:text-[#C8A15A] transition-colors py-2 px-4 rounded border border-white/[0.08] hover:border-[#C8A15A]/30 bg-[#101010]"
-            >
-              <span>+ Add Block</span>
-            </button>
-          </div>
         </div>
-      </div>
+      </main>
 
-      {/* Story Settings Drawer */}
+      {/* Story Publication Settings Drawer */}
       <AnimatePresence>
         {showSettings && (
           <motion.div
@@ -990,8 +1476,8 @@ export default function StudioEditor() {
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
-              transition={{ duration: 0.25, ease: 'easeOut' }}
-              className="w-full max-w-md bg-[#101010] border-l border-white/[0.08] h-full overflow-y-auto p-6 flex flex-col justify-between"
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="w-full max-w-md bg-[#101010] border-l border-white/[0.08] h-full overflow-y-auto p-6 flex flex-col justify-between shadow-2xl"
             >
               <div>
                 <div className="flex items-center justify-between pb-4 border-b border-white/[0.08] mb-6">
@@ -1007,7 +1493,7 @@ export default function StudioEditor() {
                 </div>
 
                 <div className="space-y-6">
-                  {/* Status Toggle */}
+                  {/* Status Switcher */}
                   <div>
                     <label className="text-[10px] font-mono uppercase tracking-wider text-[#AAA394] block mb-2">
                       Publication Status
@@ -1033,10 +1519,31 @@ export default function StudioEditor() {
                     </div>
                   </div>
 
-                  {/* Slug Input */}
+                  {/* Category Selector */}
                   <div>
                     <label className="text-[10px] font-mono uppercase tracking-wider text-[#AAA394] block mb-2">
-                      Custom URL Slug
+                      Category
+                    </label>
+                    <select
+                      value={category}
+                      onChange={(e) => {
+                        setCategory(e.target.value);
+                        markDirty();
+                      }}
+                      className="w-full bg-[#141414] border border-white/[0.08] rounded px-3 py-2 text-xs text-[#EEE9DC] font-mono focus:outline-none"
+                    >
+                      {JOURNAL_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat} className="bg-[#101010]">
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Custom URL Slug */}
+                  <div>
+                    <label className="text-[10px] font-mono uppercase tracking-wider text-[#AAA394] block mb-2">
+                      URL Slug
                     </label>
                     <input
                       type="text"
@@ -1065,12 +1572,12 @@ export default function StudioEditor() {
                         setTags(e.target.value);
                         markDirty();
                       }}
-                      placeholder="startup, innovation, funding"
+                      placeholder="startup, innovation, student"
                       className="w-full bg-[#141414] border border-white/[0.08] rounded px-3 py-2 text-xs text-[#EEE9DC] font-mono focus:outline-none focus:border-white/20"
                     />
                   </div>
 
-                  {/* Reading Time */}
+                  {/* Read Time Info */}
                   <div className="p-4 rounded border border-white/[0.06] bg-[#141414]">
                     <span className="text-[10px] font-mono uppercase tracking-wider text-[#AAA394] block mb-1">
                       Computed Read Time

@@ -1,5 +1,15 @@
 // Normalization layer for RISE Journal & Studio articles
-// Ensures a single canonical representation across Editor, Preview, and Public Reader
+// Single source of truth across Editor, Preview, and Public Reader
+
+export const JOURNAL_CATEGORIES = [
+  'INNOVATION',
+  'ENTREPRENEURSHIP',
+  'STARTUPS',
+  'TECHNOLOGY',
+  'CAMPUS',
+  'EVENTS',
+  'COMMUNITY',
+];
 
 export function generateBlockId() {
   return 'b_' + Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
@@ -11,7 +21,7 @@ export function createEmptyBlock(type = 'paragraph', props = {}) {
     case 'heading':
       return { id, type: 'heading', level: props.level || 2, content: props.content || '' };
     case 'quote':
-      return { id, type: 'quote', content: props.content || '' };
+      return { id, type: 'quote', content: props.content || '', citation: props.citation || '' };
     case 'image':
       return {
         id,
@@ -20,7 +30,9 @@ export function createEmptyBlock(type = 'paragraph', props = {}) {
         fileId: props.fileId || '',
         alt: props.alt || '',
         caption: props.caption || '',
-        alignment: props.alignment || 'center', // 'center' | 'wide' | 'full'
+        data: {
+          alignment: props.alignment || props.data?.alignment || 'center',
+        },
       };
     case 'video':
       return {
@@ -77,7 +89,6 @@ export function htmlToBlocks(html) {
     return [createEmptyBlock('paragraph')];
   }
 
-  // Use DOMParser if available in browser
   if (typeof DOMParser !== 'undefined') {
     try {
       const parser = new DOMParser();
@@ -131,7 +142,6 @@ export function htmlToBlocks(html) {
             );
           }
         } else {
-          // Default to paragraph
           const content = node.innerHTML.trim();
           if (content) {
             blocks.push(createEmptyBlock('paragraph', { content }));
@@ -148,7 +158,6 @@ export function htmlToBlocks(html) {
     }
   }
 
-  // Fallback for non-DOM or simple string
   const clean = html.replace(/<[^>]+>/g, ' ').trim();
   return [createEmptyBlock('paragraph', { content: clean })];
 }
@@ -232,7 +241,7 @@ export function calculateReadingTime(blocks, title = '', excerpt = '') {
   }
 
   const minutes = Math.max(1, Math.ceil(wordCount / 200));
-  return `${minutes} min read`;
+  return `${minutes} MIN READ`;
 }
 
 // Canonical normalization for any article document
@@ -244,6 +253,7 @@ export function normalizeArticle(raw) {
     blocks = raw.blocks.map((b) => ({
       ...b,
       id: b.id || generateBlockId(),
+      data: b.data || { alignment: b.alignment || 'center' },
     }));
   } else if (raw.content && typeof raw.content === 'string' && raw.content.trim()) {
     blocks = htmlToBlocks(raw.content);
@@ -259,6 +269,24 @@ export function normalizeArticle(raw) {
     status = 'published';
   }
 
+  // Canonical coverImage object normalization
+  let coverImage = null;
+  if (raw.coverImage) {
+    if (typeof raw.coverImage === 'string') {
+      coverImage = { url: raw.coverImage, fileId: '', alt: '' };
+    } else if (typeof raw.coverImage === 'object') {
+      coverImage = {
+        url: raw.coverImage.url || '',
+        fileId: raw.coverImage.fileId || '',
+        alt: raw.coverImage.alt || '',
+      };
+    }
+  }
+
+  const category = (raw.category && JOURNAL_CATEGORIES.includes(raw.category.toUpperCase()))
+    ? raw.category.toUpperCase()
+    : 'INNOVATION';
+
   const readTime = raw.readTime || calculateReadingTime(blocks, raw.title, raw.excerpt);
 
   return {
@@ -267,7 +295,8 @@ export function normalizeArticle(raw) {
     subtitle: raw.subtitle || raw.excerpt || '',
     excerpt: raw.excerpt || raw.subtitle || '',
     slug: raw.slug || '',
-    coverImage: raw.coverImage || null,
+    category,
+    coverImage,
     tags: Array.isArray(raw.tags) ? raw.tags : [],
     status,
     published: status === 'published',

@@ -1,6 +1,7 @@
 import { getCollection } from './_db.js';
 import { ObjectId } from 'mongodb';
 import crypto from 'crypto';
+import ImageKit from 'imagekit';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -54,7 +55,7 @@ function estimateReadTime(content = '', blocks = null) {
   }
   const words = text.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
   const minutes = Math.ceil(words / 200);
-  return `${Math.max(1, minutes)} min read`;
+  return `${Math.max(1, minutes)} MIN READ`;
 }
 
 export default async function handler(req, res) {
@@ -90,6 +91,7 @@ export default async function handler(req, res) {
           post: {
             ...post,
             _id: post._id.toString(),
+            category: post.category || 'INNOVATION',
             status: post.status || (post.published ? 'published' : 'draft'),
             blocks: Array.isArray(post.blocks) ? post.blocks : [],
           },
@@ -98,14 +100,12 @@ export default async function handler(req, res) {
 
       // List posts
       const isStudio = verifyStudio(req);
-      const { tag, limit = 50, page = 1, search, filter: tabFilter } = req.query;
+      const { tag, category, limit = 50, page = 1, search, filter: tabFilter } = req.query;
 
       let mongoFilter = {};
       if (!isStudio) {
-        // Public sees only strictly published articles
         mongoFilter = { published: true, status: { $ne: 'hidden' } };
       } else {
-        // Studio filtering
         if (tabFilter === 'PUBLISHED') {
           mongoFilter = { published: true, status: { $ne: 'hidden' } };
         } else if (tabFilter === 'HIDDEN') {
@@ -116,12 +116,14 @@ export default async function handler(req, res) {
       }
 
       if (tag) mongoFilter.tags = tag;
+      if (category && category !== 'ALL') mongoFilter.category = category.toUpperCase();
       if (search) {
         const regex = new RegExp(search.trim(), 'i');
         mongoFilter.$or = [
           { title: regex },
           { excerpt: regex },
           { tags: regex },
+          { category: regex },
         ];
       }
 
@@ -134,6 +136,7 @@ export default async function handler(req, res) {
             title: 1,
             slug: 1,
             excerpt: 1,
+            category: 1,
             coverImage: 1,
             tags: 1,
             readTime: 1,
@@ -171,6 +174,7 @@ export default async function handler(req, res) {
         posts: posts.map((p) => ({
           ...p,
           _id: p._id.toString(),
+          category: p.category || 'INNOVATION',
           status: p.status || (p.published ? 'published' : 'draft'),
         })),
         total,
@@ -207,7 +211,7 @@ export default async function handler(req, res) {
 
       // Anonymous daily visitor fingerprint (IP + UserAgent + PostID + Date)
       const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1').split(',')[0].trim();
-      const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+      const today = new Date().toISOString().slice(0, 10);
       const visitorHash = crypto
         .createHash('sha256')
         .update(`${ip}:${userAgent}:${post._id}:${today}`)
@@ -268,8 +272,9 @@ export default async function handler(req, res) {
       const duplicatedPost = {
         title: newTitle,
         slug: newSlug,
-        excerpt: original.excerpt || '',
         subtitle: original.subtitle || original.excerpt || '',
+        excerpt: original.excerpt || original.subtitle || '',
+        category: original.category || 'INNOVATION',
         coverImage: original.coverImage || null,
         tags: Array.isArray(original.tags) ? [...original.tags] : [],
         blocks: Array.isArray(original.blocks)
@@ -302,12 +307,14 @@ export default async function handler(req, res) {
       const content = body.content || '';
       const title = body.title || 'Untitled';
       const slug = await getUniqueSlug(col, body.slug || slugify(title));
+      const category = (body.category || 'INNOVATION').toUpperCase();
 
       const post = {
         title,
         slug,
         subtitle: body.subtitle || body.excerpt || '',
         excerpt: body.excerpt || body.subtitle || '',
+        category,
         blocks,
         content,
         coverImage: body.coverImage || null,
@@ -332,6 +339,11 @@ export default async function handler(req, res) {
       const body = req.body;
       const now = new Date();
       const update = { ...body, updatedAt: now };
+
+      // Category
+      if (body.category) {
+        update.category = body.category.toUpperCase();
+      }
 
       // Ensure status and published stay synchronized
       if (body.status !== undefined) {
@@ -386,6 +398,20 @@ export default async function handler(req, res) {
 
       if (post) {
         const postObjId = post._id;
+
+        // Collect all ImageKit fileIds from this post (cover image + body image blocks)
+        const fileIdsToDelete = [];
+        if (post.coverImage && typeof post.coverImage === 'object' && post.coverImage.fileId) {
+          fileIdsToDelete.push(post.coverImage.fileId);
+        }
+        if (Array.isArray(post.blocks)) {
+          for (const b of post.blocks) {
+            if (b.type === 'image' && b.fileId) {
+              fileIdsToDelete.push(b.fileId);
+            }
+          }
+        }
+
         // 1. Delete post from posts collection
         await col.deleteOne({ _id: postObjId });
 
@@ -400,6 +426,32 @@ export default async function handler(req, res) {
           });
         } catch (viewsErr) {
           console.warn('Failed to cleanup post_views for deleted post:', viewsErr);
+        }
+
+        // 3. Clean up ImageKit assets if unreferenced in other posts
+        if (fileIdsToDelete.length > 0 && process.env.IMAGEKIT_PRIVATE_KEY) {
+          try {
+            const imagekit = new ImageKit({
+              publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
+              privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
+              urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
+            });
+
+            for (const fId of fileIdsToDelete) {
+              const otherCount = await col.countDocuments({
+                _id: { $ne: postObjId },
+                $or: [
+                  { 'coverImage.fileId': fId },
+                  { 'blocks.fileId': fId },
+                ],
+              });
+              if (otherCount === 0) {
+                await imagekit.deleteFile(fId).catch(() => {});
+              }
+            }
+          } catch (ikErr) {
+            console.warn('ImageKit cleanup warning on delete:', ikErr?.message);
+          }
         }
       } else if (ObjectId.isValid(id)) {
         await col.deleteOne({ _id: new ObjectId(id) });

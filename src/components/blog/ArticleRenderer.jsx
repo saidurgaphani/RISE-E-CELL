@@ -28,7 +28,7 @@ function RenderBlock({ block }) {
       if (level === 1) {
         return (
           <h1
-            className="text-2xl sm:text-3xl md:text-4xl font-bold text-[#EEE9DC] tracking-tight mt-12 mb-5 leading-tight"
+            className="text-3xl sm:text-4xl md:text-[52px] font-bold text-[#EEE9DC] tracking-tight mt-14 mb-6 leading-[1.15]"
             dangerouslySetInnerHTML={{ __html: content }}
           />
         );
@@ -36,14 +36,14 @@ function RenderBlock({ block }) {
       if (level === 3) {
         return (
           <h3
-            className="text-lg sm:text-xl font-semibold text-[#EEE9DC] tracking-normal mt-8 mb-3 leading-snug"
+            className="text-xl sm:text-2xl md:text-[28px] font-semibold text-[#EEE9DC] tracking-normal mt-10 mb-4 leading-snug"
             dangerouslySetInnerHTML={{ __html: content }}
           />
         );
       }
       return (
         <h2
-          className="text-xl sm:text-2xl md:text-3xl font-semibold text-[#EEE9DC] tracking-tight mt-10 mb-4 leading-snug"
+          className="text-2xl sm:text-3xl md:text-[38px] font-semibold text-[#EEE9DC] tracking-tight mt-12 mb-5 leading-snug"
           dangerouslySetInnerHTML={{ __html: content }}
         />
       );
@@ -56,7 +56,7 @@ function RenderBlock({ block }) {
       }
       return (
         <p
-          className="text-[17px] sm:text-[18px] text-[#C8BFAE] leading-[1.85] mb-6 font-normal selection:bg-[#C8A15A]/20"
+          className="text-[18px] sm:text-[19px] md:text-[20px] text-[#EEE9DC] leading-[1.8] mb-6 font-normal selection:bg-[#C8A15A]/20"
           dangerouslySetInnerHTML={{ __html: content }}
         />
       );

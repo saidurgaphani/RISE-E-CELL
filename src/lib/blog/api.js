@@ -144,6 +144,19 @@ export async function uploadImage(base64File, fileName) {
   return res.json();
 }
 
+export async function deleteImage(fileId) {
+  if (!fileId) return { success: true };
+  const res = await fetch(`${BASE}/upload?fileId=${encodeURIComponent(fileId)}`, {
+    method: 'DELETE',
+    headers: studioHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Delete image failed');
+  }
+  return res.json();
+}
+
 // Slugify helper (mirror of server)
 export function slugify(text) {
   return text
