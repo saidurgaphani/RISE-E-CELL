@@ -33,7 +33,14 @@ export async function getPosts({ tag, limit = 20, page = 1, search } = {}) {
 }
 
 export async function getPost(idOrSlug) {
-  const res = await fetch(`${BASE}/posts?id=${encodeURIComponent(idOrSlug)}`);
+  const pass = getStudioPass();
+  const headers = {};
+  if (pass) {
+    headers['X-Studio-Pass'] = pass;
+  }
+  const res = await fetch(`${BASE}/posts?id=${encodeURIComponent(idOrSlug)}`, {
+    headers,
+  });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.details || data.error || 'Post not found');

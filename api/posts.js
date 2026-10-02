@@ -73,13 +73,13 @@ export default async function handler(req, res) {
     // GET /api/posts?id=xxx — single post (public or studio)
     if (req.method === 'GET') {
       if (id) {
-        let query;
+        let post = null;
         if (ObjectId.isValid(id)) {
-          query = { _id: new ObjectId(id) };
-        } else {
-          query = { slug: id };
+          post = await col.findOne({ _id: new ObjectId(id) });
         }
-        const post = await col.findOne(query);
+        if (!post) {
+          post = await col.findOne({ slug: id });
+        }
         if (!post) return res.status(404).json({ error: 'Not found' });
 
         // Only serve published articles to public unless authenticated studio

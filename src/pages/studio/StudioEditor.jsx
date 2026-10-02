@@ -38,6 +38,7 @@ export default function StudioEditor() {
 
   // UI & Lifecycle State
   const [loading, setLoading] = useState(isEditing);
+  const [initialBodyHtml, setInitialBodyHtml] = useState(null);
   const [savingState, setSavingState] = useState('saved'); // 'saved' | 'saving' | 'unsaved' | 'failed'
   const [lastSaved, setLastSaved] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
@@ -149,6 +150,7 @@ export default function StudioEditor() {
         // Populate body HTML
         const initialHtml = post.content || (post.blocks ? blocksToHtml(post.blocks) : '');
         lastHtmlRef.current = initialHtml;
+        setInitialBodyHtml(initialHtml);
         if (bodyRef.current) {
           bodyRef.current.innerHTML = initialHtml || '<p><br></p>';
         }
@@ -162,6 +164,13 @@ export default function StudioEditor() {
       })
       .finally(() => setLoading(false));
   }, [id, isEditing, navigate, toast]);
+
+  // Hydrate body contentEditable canvas once mounted after loading
+  useEffect(() => {
+    if (!loading && bodyRef.current && initialBodyHtml !== null) {
+      bodyRef.current.innerHTML = initialBodyHtml || '<p><br></p>';
+    }
+  }, [loading, initialBodyHtml]);
 
   // Adjust title & subtitle textarea heights
   useEffect(() => {
