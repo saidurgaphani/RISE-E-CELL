@@ -14,6 +14,49 @@ function verifyStudio(req) {
   return pass && pass === process.env.STUDIO_PASSCODE;
 }
 
+function slugify(text) {
+  return String(text || '')
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^\w-]+/g, '')
+    .replace(/--+/g, '-')
+    .slice(0, 80);
+}
+
+async function getUniqueSlug(col, baseText, excludeId = null) {
+  const base = slugify(baseText) || 'untitled-story';
+  let candidate = base;
+  let counter = 1;
+  while (true) {
+    const query = { slug: candidate };
+    if (excludeId && ObjectId.isValid(excludeId)) {
+      query._id = { $ne: new ObjectId(excludeId) };
+    }
+    const exists = await col.findOne(query);
+    if (!exists) return candidate;
+    counter++;
+    candidate = `${base}-${counter}`;
+  }
+}
+
+function estimateReadTime(content = '', blocks = null) {
+  let text = '';
+  if (Array.isArray(blocks)) {
+    for (const b of blocks) {
+      if (b.content) text += ' ' + b.content;
+      if (Array.isArray(b.items)) text += ' ' + b.items.join(' ');
+      if (b.code) text += ' ' + b.code;
+    }
+  } else {
+    text = content;
+  }
+  const words = text.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+  const minutes = Math.ceil(words / 200);
+  return `${Math.max(1, minutes)} min read`;
+}
+
 export default async function handler(req, res) {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
@@ -25,8 +68,8 @@ export default async function handler(req, res) {
     const col = await getCollection('posts');
     const { id } = req.query;
 
-    // GET /api/posts — list published posts (public)
-    // GET /api/posts?id=xxx — single post (public)
+    // GET /api/posts — list published posts (public) or all posts (studio)
+    // GET /api/posts?id=xxx — single post (public or studio)
     if (req.method === 'GET') {
       if (id) {
         let query;
@@ -37,27 +80,69 @@ export default async function handler(req, res) {
         }
         const post = await col.findOne(query);
         if (!post) return res.status(404).json({ error: 'Not found' });
-        // Only serve published to public unless studio
-        if (!post.published && !verifyStudio(req)) {
+
+        // Only serve published articles to public unless authenticated studio
+        const isPubliclyVisible = post.published && post.status !== 'hidden';
+        if (!isPubliclyVisible && !verifyStudio(req)) {
           return res.status(404).json({ error: 'Not found' });
         }
-        return res.status(200).json({ post: { ...post, _id: post._id.toString() } });
+        return res.status(200).json({
+          post: {
+            ...post,
+            _id: post._id.toString(),
+            status: post.status || (post.published ? 'published' : 'draft'),
+            blocks: Array.isArray(post.blocks) ? post.blocks : [],
+          },
+        });
       }
 
       // List posts
       const isStudio = verifyStudio(req);
-      const { tag, limit = 20, page = 1, search } = req.query;
-      const filter = isStudio ? {} : { published: true };
-      if (tag) filter.tags = tag;
-      if (search) filter.$text = { $search: search };
+      const { tag, limit = 50, page = 1, search, filter: tabFilter } = req.query;
+
+      let mongoFilter = {};
+      if (!isStudio) {
+        // Public sees only strictly published articles
+        mongoFilter = { published: true, status: { $ne: 'hidden' } };
+      } else {
+        // Studio filtering
+        if (tabFilter === 'PUBLISHED') {
+          mongoFilter = { published: true, status: { $ne: 'hidden' } };
+        } else if (tabFilter === 'HIDDEN') {
+          mongoFilter = { status: 'hidden' };
+        } else if (tabFilter === 'DRAFTS') {
+          mongoFilter = { $or: [{ status: 'draft' }, { published: false, status: { $ne: 'hidden' } }] };
+        }
+      }
+
+      if (tag) mongoFilter.tags = tag;
+      if (search) {
+        const regex = new RegExp(search.trim(), 'i');
+        mongoFilter.$or = [
+          { title: regex },
+          { excerpt: regex },
+          { tags: regex },
+        ];
+      }
 
       const skip = (parseInt(page) - 1) * parseInt(limit);
-      const total = await col.countDocuments(filter);
+      const total = await col.countDocuments(mongoFilter);
+
       const posts = await col
-        .find(filter, {
+        .find(mongoFilter, {
           projection: {
-            title: 1, slug: 1, excerpt: 1, coverImage: 1,
-            tags: 1, readTime: 1, published: 1, publishedAt: 1, createdAt: 1, views: 1,
+            title: 1,
+            slug: 1,
+            excerpt: 1,
+            coverImage: 1,
+            tags: 1,
+            readTime: 1,
+            status: 1,
+            published: 1,
+            publishedAt: 1,
+            createdAt: 1,
+            updatedAt: 1,
+            views: 1,
           },
         })
         .sort({ publishedAt: -1, createdAt: -1 })
@@ -65,11 +150,33 @@ export default async function handler(req, res) {
         .limit(parseInt(limit))
         .toArray();
 
+      // If Studio requested, also compute total counts for all tabs dynamically
+      let counts = null;
+      if (isStudio) {
+        const [allCount, pubCount, hidCount, dftCount] = await Promise.all([
+          col.countDocuments({}),
+          col.countDocuments({ published: true, status: { $ne: 'hidden' } }),
+          col.countDocuments({ status: 'hidden' }),
+          col.countDocuments({ $or: [{ status: 'draft' }, { published: false, status: { $ne: 'hidden' } }] }),
+        ]);
+        counts = {
+          all: allCount,
+          published: pubCount,
+          hidden: hidCount,
+          drafts: dftCount,
+        };
+      }
+
       return res.status(200).json({
-        posts: posts.map(p => ({ ...p, _id: p._id.toString() })),
+        posts: posts.map((p) => ({
+          ...p,
+          _id: p._id.toString(),
+          status: p.status || (p.published ? 'published' : 'draft'),
+        })),
         total,
         page: parseInt(page),
         pages: Math.ceil(total / parseInt(limit)),
+        counts,
       });
     }
 
@@ -94,7 +201,7 @@ export default async function handler(req, res) {
 
       const query = ObjectId.isValid(targetId) ? { _id: new ObjectId(targetId) } : { slug: targetId };
       const post = await col.findOne(query);
-      if (!post || !post.published) {
+      if (!post || !post.published || post.status === 'hidden') {
         return res.status(404).json({ error: 'Post not found or unpublished' });
       }
 
@@ -108,19 +215,15 @@ export default async function handler(req, res) {
 
       try {
         const viewsCol = await getCollection('post_views');
-
-        // Ensure indexes (idempotent)
         viewsCol.createIndex({ postId: 1, visitorHash: 1 }, { unique: true }).catch(() => {});
         viewsCol.createIndex({ createdAt: 1 }, { expireAfterSeconds: 86400 }).catch(() => {});
 
-        // Attempt to insert view record
         await viewsCol.insertOne({
           postId: post._id,
           visitorHash,
           createdAt: new Date(),
         });
 
-        // Insert succeeded -> increment view count
         const updated = await col.findOneAndUpdate(
           { _id: post._id },
           { $inc: { views: 1 } },
@@ -132,7 +235,6 @@ export default async function handler(req, res) {
           views: updated?.views ?? (post.views + 1),
         });
       } catch (err) {
-        // Code 11000 = duplicate key -> already counted within 24 hours
         if (err.code === 11000) {
           return res.status(200).json({
             counted: false,
@@ -150,24 +252,76 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    // POST /api/posts — create post
-    if (req.method === 'POST') {
+    // Duplicate Story Action
+    if (req.method === 'POST' && (req.query.action === 'duplicate' || req.body?.action === 'duplicate')) {
+      const targetId = req.query.id || req.body?.id;
+      if (!targetId) return res.status(400).json({ error: 'Missing post id to duplicate' });
+
+      const query = ObjectId.isValid(targetId) ? { _id: new ObjectId(targetId) } : { slug: targetId };
+      const original = await col.findOne(query);
+      if (!original) return res.status(404).json({ error: 'Original story not found' });
+
       const now = new Date();
-      const body = req.body;
-      const post = {
-        title: body.title || 'Untitled',
-        slug: body.slug || slugify(body.title || 'untitled'),
-        excerpt: body.excerpt || '',
-        content: body.content || '',
-        coverImage: body.coverImage || null,
-        tags: body.tags || [],
-        readTime: body.readTime || estimateReadTime(body.content || ''),
-        published: body.published || false,
-        publishedAt: body.published ? now : null,
+      const newTitle = `${original.title || 'Untitled'} (Copy)`;
+      const newSlug = await getUniqueSlug(col, newTitle);
+
+      const duplicatedPost = {
+        title: newTitle,
+        slug: newSlug,
+        excerpt: original.excerpt || '',
+        subtitle: original.subtitle || original.excerpt || '',
+        coverImage: original.coverImage || null,
+        tags: Array.isArray(original.tags) ? [...original.tags] : [],
+        blocks: Array.isArray(original.blocks)
+          ? original.blocks.map((b) => ({ ...b, id: 'b_' + Math.random().toString(36).substring(2, 9) }))
+          : [],
+        content: original.content || '',
+        readTime: original.readTime || estimateReadTime(original.content || '', original.blocks),
+        status: 'draft',
+        published: false,
+        publishedAt: null,
         createdAt: now,
         updatedAt: now,
         views: 0,
       };
+
+      const result = await col.insertOne(duplicatedPost);
+      return res.status(201).json({
+        post: { ...duplicatedPost, _id: result.insertedId.toString() },
+      });
+    }
+
+    // POST /api/posts — create post
+    if (req.method === 'POST') {
+      const now = new Date();
+      const body = req.body;
+      const status = body.status || (body.published ? 'published' : 'draft');
+      const isPublished = status === 'published';
+
+      const blocks = Array.isArray(body.blocks) ? body.blocks : [];
+      const content = body.content || '';
+      const title = body.title || 'Untitled';
+      const slug = await getUniqueSlug(col, body.slug || slugify(title));
+
+      const post = {
+        title,
+        slug,
+        subtitle: body.subtitle || body.excerpt || '',
+        excerpt: body.excerpt || body.subtitle || '',
+        blocks,
+        content,
+        coverImage: body.coverImage || null,
+        tags: Array.isArray(body.tags) ? body.tags : [],
+        readTime: body.readTime || estimateReadTime(content, blocks),
+        status,
+        published: isPublished,
+        publishedAt: isPublished ? (body.publishedAt ? new Date(body.publishedAt) : now) : null,
+        createdAt: now,
+        updatedAt: now,
+        views: 0,
+        seo: body.seo || { title, description: body.excerpt || '' },
+      };
+
       const result = await col.insertOne(post);
       return res.status(201).json({ post: { ...post, _id: result.insertedId.toString() } });
     }
@@ -178,13 +332,42 @@ export default async function handler(req, res) {
       const body = req.body;
       const now = new Date();
       const update = { ...body, updatedAt: now };
-      // Set publishedAt when first publishing
-      if (body.published) {
+
+      // Ensure status and published stay synchronized
+      if (body.status !== undefined) {
+        update.status = body.status;
+        update.published = body.status === 'published';
+      } else if (body.published !== undefined) {
+        update.published = !!body.published;
+        update.status = body.published ? 'published' : 'draft';
+      }
+
+      // If becoming published, set publishedAt if not already set
+      if (update.published) {
         const existing = await col.findOne({ _id: new ObjectId(id) });
         if (existing && !existing.publishedAt) {
           update.publishedAt = now;
         }
       }
+
+      // Handle unique slug if slug was changed
+      if (body.slug) {
+        update.slug = await getUniqueSlug(col, body.slug, id);
+      }
+
+      // Maintain blocks and content
+      if (Array.isArray(body.blocks)) {
+        update.blocks = body.blocks;
+      }
+      if (body.content !== undefined) {
+        update.content = body.content;
+      }
+
+      // Recalculate reading time if content changed
+      if (body.blocks || body.content) {
+        update.readTime = body.readTime || estimateReadTime(body.content || '', body.blocks);
+      }
+
       delete update._id;
       const result = await col.findOneAndUpdate(
         { _id: new ObjectId(id) },
@@ -219,7 +402,6 @@ export default async function handler(req, res) {
           console.warn('Failed to cleanup post_views for deleted post:', viewsErr);
         }
       } else if (ObjectId.isValid(id)) {
-        // Cleanup fallback if post was already removed
         await col.deleteOne({ _id: new ObjectId(id) });
         try {
           const viewsCol = await getCollection('post_views');
@@ -243,21 +425,4 @@ export default async function handler(req, res) {
       details: err?.message || String(err),
     });
   }
-}
-
-function slugify(text) {
-  return text
-    .toString()
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, '-')
-    .replace(/[^\w-]+/g, '')
-    .replace(/--+/g, '-')
-    .slice(0, 80);
-}
-
-function estimateReadTime(content) {
-  const words = content.replace(/<[^>]+>/g, '').split(/\s+/).filter(Boolean).length;
-  const minutes = Math.ceil(words / 200);
-  return `${Math.max(1, minutes)} min read`;
 }

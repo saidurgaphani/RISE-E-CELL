@@ -22,6 +22,7 @@ import ArticlePage from './pages/blog/ArticlePage';
 import StudioGate from './pages/studio/StudioGate';
 import StudioDashboard from './pages/studio/StudioDashboard';
 import StudioEditor from './pages/studio/StudioEditor';
+import StudioPreview from './pages/studio/StudioPreview';
 
 // Scroll to top automatically on route change
 function ScrollToTop() {
@@ -137,10 +138,15 @@ function AppInner() {
         <Route path="/join" element={<JoinPage />} />
         <Route path="/journal" element={<JournalPage />} />
         <Route path="/journal/:slug" element={<ArticlePage />} />
+        <Route path="/blogs" element={<JournalPage />} />
+        <Route path="/blogs/:slug" element={<ArticlePage />} />
         <Route path="/studio/gate" element={<StudioGate />} />
         <Route path="/studio" element={<StudioDashboard />} />
         <Route path="/studio/editor" element={<StudioEditor />} />
         <Route path="/studio/editor/:id" element={<StudioEditor />} />
+        <Route path="/studio/write" element={<StudioEditor />} />
+        <Route path="/studio/edit/:id" element={<StudioEditor />} />
+        <Route path="/studio/preview/:id" element={<StudioPreview />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>

@@ -76,14 +76,28 @@ export async function verifyPasscode(passcode) {
   }
 }
 
-export async function getAllPostsStudio({ limit = 50, page = 1 } = {}) {
+export async function getAllPostsStudio({ limit = 50, page = 1, filter, search } = {}) {
   const params = new URLSearchParams({ limit, page });
+  if (filter && filter !== 'ALL') params.set('filter', filter);
+  if (search) params.set('search', search);
   const res = await fetch(`${BASE}/posts?${params}`, {
     headers: studioHeaders(),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.details || data.error || 'Failed to fetch posts');
+  }
+  return res.json();
+}
+
+export async function duplicatePost(id) {
+  const res = await fetch(`${BASE}/posts?action=duplicate&id=${encodeURIComponent(id)}`, {
+    method: 'POST',
+    headers: studioHeaders(),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.details || data.error || 'Failed to duplicate post');
   }
   return res.json();
 }

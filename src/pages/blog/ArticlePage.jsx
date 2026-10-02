@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { getPost, recordPostView, formatDate } from '../../lib/blog/api';
+import { normalizeArticle } from '../../lib/blog/normalize';
+import ArticleRenderer from '../../components/blog/ArticleRenderer';
 import RISECinematicFooter from '../../components/RISECinematicFooter';
 
 function ReadingProgress() {
@@ -26,28 +28,17 @@ function ReadingProgress() {
   );
 }
 
-// Minimal safe HTML renderer for article body
-function ArticleBody({ html }) {
-  return (
-    <div
-      className="article-body"
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
-  );
-}
-
 export default function ArticlePage() {
   const { slug } = useParams();
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const navigate = useNavigate();
 
   useEffect(() => {
     setLoading(true);
     setError(null);
     getPost(slug)
-      .then((data) => setPost(data.post))
+      .then((data) => setPost(normalizeArticle(data.post)))
       .catch(() => setError('Article not found'))
       .finally(() => setLoading(false));
   }, [slug]);
@@ -200,7 +191,7 @@ export default function ArticlePage() {
           transition={{ duration: 0.6, delay: 0.2 }}
           className="pb-24"
         >
-          <ArticleBody html={post.content} />
+          <ArticleRenderer blocks={post.blocks} />
         </motion.div>
       </div>
 

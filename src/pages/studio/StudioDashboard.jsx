@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { getAllPostsStudio, deletePost, updatePost, formatDate } from '../../lib/blog/api';
+import {
+  getAllPostsStudio,
+  deletePost,
+  updatePost,
+  duplicatePost,
+  formatDate,
+} from '../../lib/blog/api';
 
 function ConfirmModal({ title, message, onConfirm, onCancel }) {
   return (
@@ -15,7 +21,7 @@ function ConfirmModal({ title, message, onConfirm, onCancel }) {
         initial={{ scale: 0.95, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.95, opacity: 0 }}
-        className="bg-[#101010] border border-white/[0.08] rounded-md p-6 max-w-sm w-full"
+        className="bg-[#101010] border border-white/[0.08] rounded-md p-6 max-w-sm w-full shadow-2xl"
       >
         <h3 className="text-sm font-semibold tracking-wide text-[#EEE9DC] mb-2">{title}</h3>
         <p className="text-xs text-[#AAA394] leading-relaxed mb-6">{message}</p>
@@ -40,11 +46,11 @@ function ConfirmModal({ title, message, onConfirm, onCancel }) {
 
 export default function StudioDashboard() {
   const [posts, setPosts] = useState([]);
+  const [counts, setCounts] = useState({ all: 0, published: 0, hidden: 0, drafts: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toasting, setToasting] = useState('');
-  const [activeNav, setActiveNav] = useState('JOURNAL'); // 'JOURNAL' | 'DRAFTS' | 'SETTINGS'
   const [activeFilter, setActiveFilter] = useState('ALL'); // 'ALL' | 'PUBLISHED' | 'HIDDEN' | 'DRAFTS'
   const [searchQuery, setSearchQuery] = useState('');
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -54,15 +60,23 @@ export default function StudioDashboard() {
 
   const loadPosts = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const data = await getAllPostsStudio({ limit: 100 });
+      const data = await getAllPostsStudio({
+        limit: 100,
+        filter: activeFilter,
+        search: searchQuery,
+      });
       setPosts(data.posts || []);
+      if (data.counts) {
+        setCounts(data.counts);
+      }
     } catch (err) {
       setError(err?.message || 'Unable to load stories. Passcode session may have expired.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activeFilter, searchQuery]);
 
   useEffect(() => {
     if (!sessionStorage.getItem('rise_studio_pass')) {
@@ -93,7 +107,16 @@ export default function StudioDashboard() {
     try {
       await deletePost(deleteTarget._id);
       setPosts((p) => p.filter((x) => x._id !== deleteTarget._id));
-      toast('Story deleted.');
+      setCounts((prev) => ({
+        ...prev,
+        all: Math.max(0, prev.all - 1),
+        [deleteTarget.status === 'published'
+          ? 'published'
+          : deleteTarget.status === 'hidden'
+          ? 'hidden'
+          : 'drafts']: Math.max(0, prev[deleteTarget.status === 'published' ? 'published' : deleteTarget.status === 'hidden' ? 'hidden' : 'drafts'] - 1),
+      }));
+      toast('Story deleted permanently.');
     } catch {
       toast('Failed to delete story.');
     } finally {
@@ -101,11 +124,14 @@ export default function StudioDashboard() {
     }
   };
 
-  const handleTogglePublish = async (post) => {
+  const handleStatusChange = async (post, targetStatus) => {
     try {
-      const updated = await updatePost(post._id, { published: !post.published });
-      setPosts((p) => p.map((x) => (x._id === post._id ? { ...x, ...updated.post } : x)));
-      toast(post.published ? 'Story moved to drafts.' : 'Story published.');
+      await updatePost(post._id, {
+        status: targetStatus,
+        published: targetStatus === 'published',
+      });
+      toast(`Story status changed to ${targetStatus.toUpperCase()}.`);
+      loadPosts();
     } catch {
       toast('Status update failed.');
     } finally {
@@ -113,41 +139,36 @@ export default function StudioDashboard() {
     }
   };
 
+  const handleDuplicate = async (post) => {
+    try {
+      toast('Duplicating story…');
+      const res = await duplicatePost(post._id);
+      if (res?.post) {
+        toast(`Duplicated as "${res.post.title}"`);
+        loadPosts();
+      }
+    } catch {
+      toast('Failed to duplicate story.');
+    } finally {
+      setOpenMenuId(null);
+    }
+  };
+
+  const handleCopyLink = (post) => {
+    const url = `${window.location.origin}/journal/${post.slug || post._id}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url);
+      toast('Public link copied to clipboard.');
+    } else {
+      toast('Copy unavailable.');
+    }
+    setOpenMenuId(null);
+  };
+
   const handleLogout = () => {
     sessionStorage.removeItem('rise_studio_pass');
     navigate('/studio/gate', { replace: true });
   };
-
-  const handleNavClick = (tab) => {
-    setActiveNav(tab);
-    if (tab === 'DRAFTS') {
-      setActiveFilter('DRAFTS');
-    } else if (tab === 'JOURNAL') {
-      setActiveFilter('ALL');
-    } else if (tab === 'SETTINGS') {
-      setShowSettingsModal(true);
-    }
-  };
-
-  // Filter calculation
-  const publishedList = posts.filter((p) => p.published);
-  const draftsList = posts.filter((p) => !p.published);
-
-  const filteredPosts = posts.filter((post) => {
-    // Filter tab
-    if (activeFilter === 'PUBLISHED' && !post.published) return false;
-    if (activeFilter === 'DRAFTS' && post.published) return false;
-    if (activeFilter === 'HIDDEN' && post.published) return false;
-
-    // Search query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchTitle = (post.title || '').toLowerCase().includes(q);
-      const matchExcerpt = (post.excerpt || '').toLowerCase().includes(q);
-      return matchTitle || matchExcerpt;
-    }
-    return true;
-  });
 
   return (
     <div className="min-h-screen bg-[#080808] text-[#EEE9DC] selection:bg-[#C8A15A]/20 selection:text-[#EEE9DC]">
@@ -171,7 +192,7 @@ export default function StudioDashboard() {
         {deleteTarget && (
           <ConfirmModal
             title="Delete Story"
-            message={`"${deleteTarget.title}" will be permanently removed from RISE Studio.`}
+            message={`"${deleteTarget.title}" will be permanently removed from RISE Studio and database.`}
             onConfirm={handleDelete}
             onCancel={() => setDeleteTarget(null)}
           />
@@ -191,11 +212,11 @@ export default function StudioDashboard() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-[#101010] border border-white/[0.08] rounded-md p-6 max-w-md w-full"
+              className="bg-[#101010] border border-white/[0.08] rounded-md p-6 max-w-md w-full shadow-2xl"
             >
               <div className="flex items-center justify-between pb-4 border-b border-white/[0.08] mb-5">
-                <h3 className="text-sm font-semibold tracking-wider text-[#EEE9DC] uppercase font-mono">
-                  Studio Settings
+                <h3 className="text-xs font-mono font-semibold tracking-wider text-[#EEE9DC] uppercase">
+                  Studio Publication Settings
                 </h3>
                 <button
                   onClick={() => setShowSettingsModal(false)}
@@ -207,7 +228,7 @@ export default function StudioDashboard() {
 
               <div className="space-y-4 text-xs text-[#AAA394] mb-6">
                 <div className="flex justify-between py-2 border-b border-white/[0.04]">
-                  <span>Editorial Space</span>
+                  <span>Editorial Newsroom</span>
                   <span className="text-[#EEE9DC] font-mono">RISE E-CELL Studio</span>
                 </div>
                 <div className="flex justify-between py-2 border-b border-white/[0.04]">
@@ -227,7 +248,7 @@ export default function StudioDashboard() {
                 </div>
                 <div className="flex justify-between py-2 border-b border-white/[0.04]">
                   <span>Total Articles</span>
-                  <span className="text-[#EEE9DC] font-mono">{posts.length}</span>
+                  <span className="text-[#EEE9DC] font-mono">{counts.all}</span>
                 </div>
               </div>
 
@@ -268,38 +289,41 @@ export default function StudioDashboard() {
 
           {/* Center: Editorial Navigation */}
           <nav className="hidden sm:flex items-center gap-8">
-            {[
-              { id: 'JOURNAL', label: 'JOURNAL' },
-              { id: 'DRAFTS', label: 'DRAFTS' },
-              { id: 'SETTINGS', label: 'SETTINGS' },
-            ].map((tab) => {
-              const isActive = activeNav === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => handleNavClick(tab.id)}
-                  className={`relative py-1 text-xs font-mono tracking-[0.2em] uppercase transition-colors ${
-                    isActive ? 'text-[#EEE9DC]' : 'text-[#AAA394] hover:text-[#EEE9DC]'
-                  }`}
-                >
-                  {tab.label}
-                  {isActive && (
-                    <motion.div
-                      layoutId="activeNavIndicator"
-                      className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[#C8A15A]"
-                      transition={{ duration: 0.2 }}
-                    />
-                  )}
-                </button>
-              );
-            })}
+            <button
+              onClick={() => setActiveFilter('ALL')}
+              className={`py-1 text-xs font-mono tracking-[0.2em] uppercase transition-colors relative ${
+                activeFilter === 'ALL' ? 'text-[#EEE9DC]' : 'text-[#AAA394] hover:text-[#EEE9DC]'
+              }`}
+            >
+              STORIES
+              {activeFilter === 'ALL' && (
+                <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[#C8A15A]" />
+              )}
+            </button>
+            <button
+              onClick={() => setActiveFilter('DRAFTS')}
+              className={`py-1 text-xs font-mono tracking-[0.2em] uppercase transition-colors relative ${
+                activeFilter === 'DRAFTS' ? 'text-[#EEE9DC]' : 'text-[#AAA394] hover:text-[#EEE9DC]'
+              }`}
+            >
+              DRAFTS
+              {activeFilter === 'DRAFTS' && (
+                <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[#C8A15A]" />
+              )}
+            </button>
+            <button
+              onClick={() => setShowSettingsModal(true)}
+              className="py-1 text-xs font-mono tracking-[0.2em] uppercase transition-colors text-[#AAA394] hover:text-[#EEE9DC]"
+            >
+              SETTINGS
+            </button>
           </nav>
 
           {/* Right: Actions */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <Link
               to="/studio/editor"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#C8A15A] text-[#080808] rounded-md text-xs font-medium tracking-wider hover:bg-[#d8b068] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#C8A15A] text-[#080808] rounded-md text-xs font-mono uppercase font-semibold tracking-wider hover:bg-[#d8b068] transition-colors"
             >
               <span>+</span>
               <span>NEW POST</span>
@@ -328,30 +352,27 @@ export default function StudioDashboard() {
         </section>
 
         {/* Filter and Search Bar */}
-        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.08] mb-2">
-          {/* Filter Tabs */}
+        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.08] mb-4">
+          {/* Dynamic Filter Tabs */}
           <div className="flex items-center gap-6 overflow-x-auto">
             {[
-              { id: 'ALL', label: 'ALL', count: posts.length },
-              { id: 'PUBLISHED', label: 'PUBLISHED', count: publishedList.length },
-              { id: 'HIDDEN', label: 'HIDDEN', count: draftsList.length },
-              { id: 'DRAFTS', label: 'DRAFTS', count: draftsList.length },
+              { id: 'ALL', label: 'ALL', count: counts.all },
+              { id: 'PUBLISHED', label: 'PUBLISHED', count: counts.published },
+              { id: 'HIDDEN', label: 'HIDDEN', count: counts.hidden },
+              { id: 'DRAFTS', label: 'DRAFTS', count: counts.drafts },
             ].map((tab) => {
               const active = activeFilter === tab.id;
               return (
                 <button
                   key={tab.id}
-                  onClick={() => {
-                    setActiveFilter(tab.id);
-                    if (tab.id === 'DRAFTS') setActiveNav('DRAFTS');
-                    else setActiveNav('JOURNAL');
-                  }}
+                  onClick={() => setActiveFilter(tab.id)}
                   className={`text-xs font-mono tracking-[0.16em] uppercase transition-colors flex items-center gap-1.5 ${
                     active ? 'text-[#EEE9DC] font-medium' : 'text-[#AAA394] hover:text-[#EEE9DC]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span className="text-[10px] text-[#AAA394]/60">({tab.count})</span>
+                  {active && <span className="w-1 h-1 rounded-full bg-[#C8A15A]" />}
                 </button>
               );
             })}
@@ -394,30 +415,33 @@ export default function StudioDashboard() {
               Retry
             </button>
           </div>
-        ) : filteredPosts.length === 0 ? (
+        ) : posts.length === 0 ? (
           <div className="py-24 text-center">
-            <p className="text-sm text-[#AAA394] font-light mb-4">No stories found.</p>
+            <p className="text-xs font-mono uppercase tracking-widest text-[#AAA394] mb-4">
+              {searchQuery ? 'NO STORIES MATCH YOUR SEARCH' : 'YOUR JOURNAL IS EMPTY'}
+            </p>
             <Link
               to="/studio/editor"
-              className="inline-flex items-center gap-2 text-xs font-mono tracking-widest uppercase text-[#C8A15A] border border-[#C8A15A]/40 px-4 py-2 rounded-md hover:bg-[#C8A15A] hover:text-[#080808] transition-colors"
+              className="inline-flex items-center gap-2 text-xs font-mono tracking-widest uppercase text-[#C8A15A] border border-[#C8A15A]/40 px-5 py-2.5 rounded-md hover:bg-[#C8A15A] hover:text-[#080808] transition-colors"
             >
-              + Create a new story
+              + Create New Story
             </Link>
           </div>
         ) : (
-          /* Publication Index List */
-          <div className="divide-y divide-white/[0.08]">
-            {filteredPosts.map((post) => {
+          /* Editorial Row Index */
+          <div className="divide-y divide-white/[0.06]">
+            {posts.map((post) => {
               const isMenuOpen = openMenuId === post._id;
               const postDate = formatDate(post.publishedAt || post.createdAt).toUpperCase();
-              const postReadTime = (post.readTime || '4 MIN READ').toUpperCase();
+              const postReadTime = (post.readTime || '3 MIN READ').toUpperCase();
+              const currentStatus = post.status || (post.published ? 'published' : 'draft');
 
               return (
                 <motion.div
                   key={post._id}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="group py-6 px-4 -mx-4 rounded-md transition-colors duration-150 hover:bg-[#141414] flex items-center justify-between gap-6"
+                  className="group py-5 px-3 -mx-3 rounded-md transition-colors duration-150 hover:bg-[#121212] flex items-center justify-between gap-6"
                 >
                   {/* Left Column: Title & Meta */}
                   <div className="flex-1 min-w-0 pr-4">
@@ -432,18 +456,28 @@ export default function StudioDashboard() {
                       <span>{postDate}</span>
                       <span className="text-[#AAA394]/30">·</span>
                       <span>{postReadTime}</span>
+                      {post.views > 0 && (
+                        <>
+                          <span className="text-[#AAA394]/30">·</span>
+                          <span>{post.views} VIEWS</span>
+                        </>
+                      )}
                     </div>
                   </div>
 
-                  {/* Right Column: Status & Hover Actions */}
+                  {/* Right Column: Status & Actions */}
                   <div className="flex items-center gap-4 flex-shrink-0">
-                    {/* Understated Status Text */}
+                    {/* Status Badge */}
                     <span
                       className={`text-[11px] font-mono tracking-[0.18em] uppercase ${
-                        post.published ? 'text-[#AAA394]' : 'text-[#AAA394]/50'
+                        currentStatus === 'published'
+                          ? 'text-[#C8A15A]'
+                          : currentStatus === 'hidden'
+                          ? 'text-amber-400/80'
+                          : 'text-[#AAA394]/50'
                       }`}
                     >
-                      {post.published ? 'PUBLISHED' : 'DRAFT'}
+                      {currentStatus.toUpperCase()}
                     </span>
 
                     {/* Actions Appearing on Hover */}
@@ -453,6 +487,15 @@ export default function StudioDashboard() {
                         className="px-2.5 py-1 rounded text-xs font-mono tracking-wider text-[#EEE9DC] bg-[#181818] border border-white/[0.08] hover:border-white/20 transition-colors uppercase"
                       >
                         EDIT
+                      </Link>
+
+                      <Link
+                        to={`/studio/preview/${post._id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2 py-1 rounded text-xs font-mono tracking-wider text-[#AAA394] hover:text-[#EEE9DC] bg-[#181818] border border-white/[0.08] hover:border-white/20 transition-colors uppercase"
+                      >
+                        PREVIEW
                       </Link>
 
                       {/* Dropdown Menu Trigger */}
@@ -472,34 +515,68 @@ export default function StudioDashboard() {
                               initial={{ opacity: 0, scale: 0.95, y: 4 }}
                               animate={{ opacity: 1, scale: 1, y: 0 }}
                               exit={{ opacity: 0, scale: 0.95, y: 4 }}
-                              className="absolute right-0 top-full mt-1 w-40 bg-[#101010] border border-white/[0.08] rounded-md py-1 z-50 shadow-xl"
+                              className="absolute right-0 top-full mt-1 w-44 bg-[#101010] border border-white/[0.08] rounded-md py-1 z-50 shadow-2xl"
                             >
-                              <a
-                                href={`/journal/${post.slug || post._id}`}
+                              <Link
+                                to={`/studio/preview/${post._id}`}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="block px-3 py-1.5 text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors font-mono"
                               >
-                                Preview ↗
-                              </a>
+                                Full Preview ↗
+                              </Link>
+
+                              {currentStatus === 'published' ? (
+                                <>
+                                  <button
+                                    onClick={() => handleStatusChange(post, 'draft')}
+                                    className="w-full text-left px-3 py-1.5 text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors font-mono"
+                                  >
+                                    Move to Drafts
+                                  </button>
+                                  <button
+                                    onClick={() => handleStatusChange(post, 'hidden')}
+                                    className="w-full text-left px-3 py-1.5 text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors font-mono"
+                                  >
+                                    Hide from Public
+                                  </button>
+                                </>
+                              ) : currentStatus === 'hidden' ? (
+                                <>
+                                  <button
+                                    onClick={() => handleStatusChange(post, 'published')}
+                                    className="w-full text-left px-3 py-1.5 text-xs text-[#C8A15A] hover:bg-[#181818] transition-colors font-mono"
+                                  >
+                                    Republish Story
+                                  </button>
+                                  <button
+                                    onClick={() => handleStatusChange(post, 'draft')}
+                                    className="w-full text-left px-3 py-1.5 text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors font-mono"
+                                  >
+                                    Move to Drafts
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  onClick={() => handleStatusChange(post, 'published')}
+                                  className="w-full text-left px-3 py-1.5 text-xs text-[#C8A15A] hover:bg-[#181818] transition-colors font-mono"
+                                >
+                                  Publish Story
+                                </button>
+                              )}
 
                               <button
-                                onClick={() => handleTogglePublish(post)}
+                                onClick={() => handleCopyLink(post)}
                                 className="w-full text-left px-3 py-1.5 text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors font-mono"
                               >
-                                {post.published ? 'Move to Drafts' : 'Publish Story'}
+                                Copy Public Link
                               </button>
 
                               <button
-                                onClick={() => {
-                                  const url = `${window.location.origin}/journal/${post.slug || post._id}`;
-                                  navigator.clipboard.writeText(url);
-                                  toast('Link copied to clipboard.');
-                                  setOpenMenuId(null);
-                                }}
+                                onClick={() => handleDuplicate(post)}
                                 className="w-full text-left px-3 py-1.5 text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors font-mono"
                               >
-                                Copy Link
+                                Duplicate Story
                               </button>
 
                               <div className="border-t border-white/[0.06] my-1" />
@@ -519,7 +596,7 @@ export default function StudioDashboard() {
                       </div>
                     </div>
 
-                    {/* Optional Thumbnail on the far right */}
+                    {/* Cover Thumbnail */}
                     {post.coverImage && (
                       <div className="w-12 h-12 rounded-sm overflow-hidden bg-[#101010] border border-white/[0.08] hidden sm:block flex-shrink-0">
                         <img
