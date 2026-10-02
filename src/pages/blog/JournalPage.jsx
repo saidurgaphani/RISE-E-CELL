@@ -14,6 +14,8 @@ const fadeUp = {
 };
 
 function PostCard({ post, index }) {
+  const coverUrl = typeof post.coverImage === 'string' ? post.coverImage : post.coverImage?.url;
+
   return (
     <motion.article
       custom={index}
@@ -25,9 +27,9 @@ function PostCard({ post, index }) {
       <Link to={`/journal/${post.slug || post._id}`} className="block">
         {/* Cover Image */}
         <div className="relative overflow-hidden rounded-xl mb-4 aspect-[16/9] bg-[#0f1420]">
-          {post.coverImage ? (
+          {coverUrl ? (
             <img
-              src={post.coverImage}
+              src={coverUrl}
               alt={post.title}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
               loading="lazy"
@@ -76,6 +78,8 @@ function PostCard({ post, index }) {
 }
 
 function FeaturedPost({ post }) {
+  const coverUrl = typeof post.coverImage === 'string' ? post.coverImage : post.coverImage?.url;
+
   return (
     <motion.article
       initial={{ opacity: 0, y: 40 }}
@@ -86,9 +90,9 @@ function FeaturedPost({ post }) {
       <Link to={`/journal/${post.slug || post._id}`} className="grid md:grid-cols-2 gap-8 items-center">
         {/* Image */}
         <div className="relative overflow-hidden rounded-2xl aspect-[16/10] bg-[#0f1420]">
-          {post.coverImage ? (
+          {coverUrl ? (
             <img
-              src={post.coverImage}
+              src={coverUrl}
               alt={post.title}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
             />

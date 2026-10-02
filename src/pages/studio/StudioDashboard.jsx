@@ -597,15 +597,19 @@ export default function StudioDashboard() {
                     </div>
 
                     {/* Cover Thumbnail */}
-                    {post.coverImage && (
-                      <div className="w-12 h-12 rounded-sm overflow-hidden bg-[#101010] border border-white/[0.08] hidden sm:block flex-shrink-0">
-                        <img
-                          src={post.coverImage}
-                          alt=""
-                          className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-300"
-                        />
-                      </div>
-                    )}
+                    {(() => {
+                      const coverThumbUrl = typeof post.coverImage === 'string' ? post.coverImage : post.coverImage?.url;
+                      if (!coverThumbUrl) return null;
+                      return (
+                        <div className="w-12 h-12 rounded-sm overflow-hidden bg-[#101010] border border-white/[0.08] hidden sm:block flex-shrink-0">
+                          <img
+                            src={coverThumbUrl}
+                            alt=""
+                            className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-300"
+                          />
+                        </div>
+                      );
+                    })()}
                   </div>
                 </motion.div>
               );
