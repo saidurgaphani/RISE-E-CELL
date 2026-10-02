@@ -11,35 +11,22 @@ import {
 } from '../../lib/blog/api';
 import {
   normalizeArticle,
-  createEmptyBlock,
   calculateReadingTime,
   blocksToHtml,
   JOURNAL_CATEGORIES,
 } from '../../lib/blog/normalize';
-import { processClipboardData } from '../../lib/blog/clipboardParser';
-
-// Internal block types supported
-const BLOCK_TYPES = [
-  { type: 'paragraph', label: 'Text', desc: 'Editorial paragraph', icon: '¶', keywords: ['text', 'paragraph', 'p'] },
-  { type: 'heading', level: 1, label: 'Heading 1', desc: 'Large section heading', icon: 'H1', keywords: ['heading1', 'h1', 'title'] },
-  { type: 'heading', level: 2, label: 'Heading 2', desc: 'Medium section heading', icon: 'H2', keywords: ['heading2', 'h2', 'sub'] },
-  { type: 'heading', level: 3, label: 'Heading 3', desc: 'Small subsection heading', icon: 'H3', keywords: ['heading3', 'h3'] },
-  { type: 'quote', label: 'Quote', desc: 'Editorial pull quote', icon: '“', keywords: ['quote', 'pullquote'] },
-  { type: 'image', label: 'Image', desc: 'Upload image via ImageKit', icon: '🖼', keywords: ['image', 'photo', 'picture'] },
-  { type: 'bullet_list', label: 'Bullet List', desc: 'Unordered list', icon: '•', keywords: ['bullet', 'list', 'ul'] },
-  { type: 'numbered_list', label: 'Numbered List', desc: 'Numbered sequence', icon: '1.', keywords: ['numbered', 'list', 'ol'] },
-  { type: 'callout', label: 'Callout', desc: 'Editorial highlight box', icon: '✦', keywords: ['callout', 'box', 'note'] },
-  { type: 'code', label: 'Code Block', desc: 'Syntax formatted code snippet', icon: '<>', keywords: ['code', 'pre'] },
-  { type: 'video', label: 'Video Embed', desc: 'YouTube or Vimeo embed', icon: '▶', keywords: ['video', 'youtube'] },
-  { type: 'divider', label: 'Divider', desc: 'Subtle section divider', icon: '—', keywords: ['divider', 'hr', 'line'] },
-];
+import {
+  parseHtmlToBlocks,
+  processClipboardData,
+  sanitizeInlineHtml,
+} from '../../lib/blog/clipboardParser';
 
 export default function StudioEditor() {
   const { id } = useParams();
   const navigate = useNavigate();
   const isEditing = Boolean(id);
 
-  // Article State
+  // Article Metadata State
   const [currentId, setCurrentId] = useState(id || null);
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -48,9 +35,8 @@ export default function StudioEditor() {
   const [slug, setSlug] = useState('');
   const [tags, setTags] = useState('');
   const [status, setStatus] = useState('draft'); // 'draft' | 'published' | 'hidden'
-  const [blocks, setBlocks] = useState([createEmptyBlock('paragraph')]);
 
-  // UI State
+  // UI & Lifecycle State
   const [loading, setLoading] = useState(isEditing);
   const [savingState, setSavingState] = useState('saved'); // 'saved' | 'saving' | 'unsaved' | 'failed'
   const [lastSaved, setLastSaved] = useState(null);
@@ -59,41 +45,58 @@ export default function StudioEditor() {
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingBodyImage, setUploadingBodyImage] = useState(false);
 
-  // Floating Slash Command Menu
-  const [slashMenu, setSlashMenu] = useState(null); // { blockIndex, filter, selectedIndex }
+  // Active Toolbar Format State
+  const [activeFormats, setActiveFormats] = useState({
+    bold: false,
+    italic: false,
+    underline: false,
+    strikeThrough: false,
+    h1: false,
+    h2: false,
+    h3: false,
+    p: true,
+    quote: false,
+    bulletList: false,
+    numberedList: false,
+  });
 
-  // Hover & Selection Controls
-  const [hoveredBlockIndex, setHoveredBlockIndex] = useState(null);
-  const [activeMenuBlockIndex, setActiveMenuBlockIndex] = useState(null);
-  const [inlineToolbar, setInlineToolbar] = useState(null); // { top, left, blockIndex }
+  // Floating Selection Toolbar
+  const [selectionToolbar, setSelectionToolbar] = useState(null); // { top, left }
 
   // Refs
   const isDirty = useRef(false);
   const saveSeq = useRef(0);
   const autoSaveTimer = useRef(null);
-  const blockRefs = useRef({});
   const titleRef = useRef(null);
   const subtitleRef = useRef(null);
+  const bodyRef = useRef(null);
   const coverInputRef = useRef(null);
+  const bodyImageInputRef = useRef(null);
   const categoryMenuRef = useRef(null);
-  const canvasRef = useRef(null);
+  const lastHtmlRef = useRef('');
 
   const toast = useCallback((msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   }, []);
 
-  const readingTime = calculateReadingTime(blocks, title, subtitle);
+  // Compute live reading time
+  const readingTime = calculateReadingTime(
+    parseHtmlToBlocks(lastHtmlRef.current || ''),
+    title,
+    subtitle
+  );
 
-  // Auto-resize textareas dynamically
+  // Auto-resize title & subtitle textareas
   const autoResize = (el) => {
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   };
 
-  // Browser guard for unsaved changes
+  // Browser guard against leaving with unsaved changes
   useEffect(() => {
     const handleBeforeUnload = (e) => {
       if (isDirty.current) {
@@ -111,15 +114,12 @@ export default function StudioEditor() {
       if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target)) {
         setShowCategoryMenu(false);
       }
-      if (activeMenuBlockIndex !== null && !e.target.closest('.block-menu-container')) {
-        setActiveMenuBlockIndex(null);
-      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [activeMenuBlockIndex]);
+  }, []);
 
-  // Load existing article
+  // Load existing article on mount
   useEffect(() => {
     if (!sessionStorage.getItem('rise_studio_pass')) {
       navigate('/studio/gate', { replace: true });
@@ -145,7 +145,14 @@ export default function StudioEditor() {
         setSlug(post.slug || '');
         setTags((post.tags || []).join(', '));
         setStatus(post.status || 'draft');
-        setBlocks(post.blocks && post.blocks.length > 0 ? post.blocks : [createEmptyBlock('paragraph')]);
+
+        // Populate body HTML
+        const initialHtml = post.content || (post.blocks ? blocksToHtml(post.blocks) : '');
+        lastHtmlRef.current = initialHtml;
+        if (bodyRef.current) {
+          bodyRef.current.innerHTML = initialHtml || '<p><br></p>';
+        }
+
         setSavingState('saved');
         setLastSaved(new Date());
       })
@@ -156,7 +163,7 @@ export default function StudioEditor() {
       .finally(() => setLoading(false));
   }, [id, isEditing, navigate, toast]);
 
-  // Sync title & subtitle heights
+  // Adjust title & subtitle textarea heights
   useEffect(() => {
     if (titleRef.current) autoResize(titleRef.current);
     if (subtitleRef.current) autoResize(subtitleRef.current);
@@ -164,6 +171,8 @@ export default function StudioEditor() {
 
   // Construct complete article payload for save
   const buildPayload = useCallback((overrideStatus = null) => {
+    const currentHtml = bodyRef.current ? bodyRef.current.innerHTML : (lastHtmlRef.current || '');
+    const canonicalBlocks = parseHtmlToBlocks(currentHtml);
     const canonicalStatus = overrideStatus || status;
     const finalSlug = slug.trim() || slugify(title.trim() || 'untitled-story');
     const parsedTags = typeof tags === 'string'
@@ -180,11 +189,11 @@ export default function StudioEditor() {
       tags: parsedTags,
       status: canonicalStatus,
       published: canonicalStatus === 'published',
-      blocks,
-      content: blocksToHtml(blocks),
-      readTime: readingTime,
+      blocks: canonicalBlocks,
+      content: currentHtml,
+      readTime: calculateReadingTime(canonicalBlocks, title, subtitle),
     };
-  }, [status, slug, title, subtitle, category, coverImage, tags, blocks, readingTime]);
+  }, [status, slug, title, subtitle, category, coverImage, tags]);
 
   // Master Save Function
   const performSave = useCallback(
@@ -238,6 +247,10 @@ export default function StudioEditor() {
     isDirty.current = true;
     setSavingState('unsaved');
 
+    if (bodyRef.current) {
+      lastHtmlRef.current = bodyRef.current.innerHTML;
+    }
+
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(() => {
       if (isDirty.current) {
@@ -252,6 +265,91 @@ export default function StudioEditor() {
     };
   }, []);
 
+  // Update Toolbar Active Formatting Indicators on Cursor/Selection Change
+  const updateToolbarStates = useCallback(() => {
+    try {
+      const isBold = document.queryCommandState('bold');
+      const isItalic = document.queryCommandState('italic');
+      const isUnderline = document.queryCommandState('underline');
+      const isStrike = document.queryCommandState('strikeThrough');
+      const isBullet = document.queryCommandState('insertUnorderedList');
+      const isNumbered = document.queryCommandState('insertOrderedList');
+
+      // Check current block tag
+      let currentBlockTag = 'p';
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount > 0) {
+        let node = selection.anchorNode;
+        while (node && node !== bodyRef.current && node !== document.body) {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            const tag = node.tagName.toLowerCase();
+            if (['h1', 'h2', 'h3', 'blockquote', 'p'].includes(tag)) {
+              currentBlockTag = tag;
+              break;
+            }
+          }
+          node = node.parentNode;
+        }
+      }
+
+      setActiveFormats({
+        bold: isBold,
+        italic: isItalic,
+        underline: isUnderline,
+        strikeThrough: isStrike,
+        h1: currentBlockTag === 'h1',
+        h2: currentBlockTag === 'h2',
+        h3: currentBlockTag === 'h3',
+        p: currentBlockTag === 'p',
+        quote: currentBlockTag === 'blockquote',
+        bulletList: isBullet,
+        numberedList: isNumbered,
+      });
+
+      // Update floating selection toolbar position
+      if (selection && !selection.isCollapsed && selection.toString().trim()) {
+        const range = selection.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        // Only show if selection is within the body
+        if (bodyRef.current && bodyRef.current.contains(range.commonAncestorContainer)) {
+          setSelectionToolbar({
+            top: rect.top - 46,
+            left: rect.left + rect.width / 2,
+          });
+          return;
+        }
+      }
+      setSelectionToolbar(null);
+    } catch {
+      setSelectionToolbar(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    document.addEventListener('selectionchange', updateToolbarStates);
+    return () => document.removeEventListener('selectionchange', updateToolbarStates);
+  }, [updateToolbarStates]);
+
+  // Execute Formatting Commands
+  const executeCommand = (command, value = null) => {
+    if (!bodyRef.current) return;
+    bodyRef.current.focus();
+
+    if (command === 'formatBlock') {
+      document.execCommand('formatBlock', false, value);
+    } else if (command === 'createLink') {
+      const url = prompt('Enter link URL (e.g. https://...):');
+      if (url) {
+        document.execCommand('createLink', false, url);
+      }
+    } else {
+      document.execCommand(command, false, value);
+    }
+
+    markDirty();
+    updateToolbarStates();
+  };
+
   // Publish Story
   const handlePublish = async () => {
     if (!title.trim()) {
@@ -260,20 +358,10 @@ export default function StudioEditor() {
       return;
     }
 
-    const hasRealContent = blocks.some((b) => {
-      if (b.type === 'paragraph' || b.type === 'heading' || b.type === 'quote') {
-        return Boolean(b.content && b.content.trim());
-      }
-      if (b.type === 'bullet_list' || b.type === 'numbered_list') {
-        return Boolean(b.items && b.items.some((it) => it && it.trim()));
-      }
-      if (b.type === 'image') return Boolean(b.url);
-      if (b.type === 'code') return Boolean(b.code);
-      return true;
-    });
-
-    if (!hasRealContent) {
-      toast('Please write at least one paragraph before publishing.');
+    const currentHtml = bodyRef.current ? bodyRef.current.innerHTML : '';
+    const textContent = currentHtml.replace(/<[^>]+>/g, '').trim();
+    if (!textContent) {
+      toast('Please write some content before publishing.');
       return;
     }
 
@@ -326,198 +414,121 @@ export default function StudioEditor() {
     toast('Cover image removed.');
   };
 
-  // Block Manipulation
-  const updateBlock = (index, updates) => {
-    setBlocks((prev) => {
-      const next = [...prev];
-      next[index] = { ...next[index], ...updates };
-      return next;
-    });
-    markDirty();
-  };
-
-  const removeBlock = (index) => {
-    const blockToRemove = blocks[index];
-    if (blockToRemove?.type === 'image' && blockToRemove.fileId) {
-      deleteImage(blockToRemove.fileId).catch(() => {});
+  // Body Image Upload via ImageKit (from Toolbar)
+  const handleBodyImageUpload = async (file) => {
+    if (!file) return;
+    setUploadingBodyImage(true);
+    toast('Uploading image to ImageKit…');
+    try {
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const res = await uploadImage(e.target.result, file.name);
+          if (res?.url) {
+            bodyRef.current?.focus();
+            const figureHtml = `
+              <figure data-file-id="${res.fileId || ''}" class="my-8 rounded-sm overflow-hidden border border-white/[0.08] bg-[#101010]">
+                <img src="${res.url}" alt="" class="w-full h-auto object-cover max-h-[640px]" />
+                <figcaption class="p-2 text-center text-xs font-mono text-[#AAA394] italic border-t border-white/[0.04]">
+                  Image caption (click to edit)
+                </figcaption>
+              </figure>
+              <p><br></p>
+            `;
+            document.execCommand('insertHTML', false, figureHtml);
+            markDirty();
+            toast('Image inserted.');
+          }
+        } catch (err) {
+          toast(err.message || 'Image upload failed.');
+        } finally {
+          setUploadingBodyImage(false);
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      setUploadingBodyImage(false);
+      toast('Error reading image file.');
     }
-
-    setBlocks((prev) => {
-      if (prev.length <= 1) {
-        return [createEmptyBlock('paragraph')];
-      }
-      return prev.filter((_, i) => i !== index);
-    });
-    markDirty();
-
-    const prevIndex = Math.max(0, index - 1);
-    setTimeout(() => {
-      blockRefs.current[prevIndex]?.focus();
-    }, 40);
   };
 
-  const moveBlock = (index, direction) => {
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= blocks.length) return;
-    setBlocks((prev) => {
-      const next = [...prev];
-      const temp = next[index];
-      next[index] = next[targetIndex];
-      next[targetIndex] = temp;
-      return next;
-    });
-    setActiveMenuBlockIndex(null);
-    markDirty();
-  };
-
-  const duplicateBlock = (index) => {
-    const clone = {
-      ...blocks[index],
-      id: 'b_' + Math.random().toString(36).substring(2, 9) + Date.now().toString(36),
-    };
-    setBlocks((prev) => {
-      const next = [...prev];
-      next.splice(index + 1, 0, clone);
-      return next;
-    });
-    setActiveMenuBlockIndex(null);
-    markDirty();
-  };
-
-  const insertBlockAfter = useCallback((index, type = 'paragraph', props = {}) => {
-    const newBlock = createEmptyBlock(type, props);
-    setBlocks((prev) => {
-      const next = [...prev];
-      next.splice(index + 1, 0, newBlock);
-      return next;
-    });
-    setSlashMenu(null);
-    markDirty();
-
-    setTimeout(() => {
-      blockRefs.current[index + 1]?.focus();
-    }, 40);
-  }, [markDirty]);
-
-  const transformBlock = useCallback((index, type, props = {}) => {
-    setBlocks((prev) => {
-      const existing = prev[index] || {};
-      const newBlock = createEmptyBlock(type, {
-        content: existing.content || '',
-        ...props,
-      });
-      const next = [...prev];
-      next[index] = newBlock;
-      return next;
-    });
-    setSlashMenu(null);
-    setActiveMenuBlockIndex(null);
-    markDirty();
-
-    setTimeout(() => {
-      blockRefs.current[index]?.focus();
-    }, 40);
-  }, [markDirty]);
-
-  // Master Rich Clipboard Handling (Google Docs, Word, Notion, Canva, Web)
-  const handlePaste = useCallback((e, blockIndex = null) => {
+  // Master Rich Clipboard Handling for Title & Canvas
+  const handleBodyPaste = (e) => {
     const clipboardData = e.clipboardData;
     if (!clipboardData) return;
 
-    const parsedBlocks = processClipboardData(clipboardData);
-    if (!parsedBlocks || parsedBlocks.length === 0) return;
-
-    const isMultiBlock =
-      parsedBlocks.length > 1 ||
-      parsedBlocks[0].type !== 'paragraph' ||
-      (parsedBlocks[0].content && parsedBlocks[0].content.includes('<br'));
-
-    // SCENARIO 1: Brand new empty story (Paste a complete article)
-    const isDocumentEmpty =
+    // Check if this is an empty story receiving a complete article paste
+    const isDocEmpty =
       !title.trim() &&
-      (blocks.length <= 1 && (!blocks[0]?.content || !blocks[0].content.trim()));
+      (!bodyRef.current ||
+        !bodyRef.current.textContent.trim() ||
+        bodyRef.current.innerHTML === '<p><br></p>');
 
-    if (isDocumentEmpty && isMultiBlock) {
-      e.preventDefault();
+    if (isDocEmpty) {
+      const parsedBlocks = processClipboardData(clipboardData);
+      if (parsedBlocks && parsedBlocks.length > 1) {
+        e.preventDefault();
 
-      // 1st item becomes Title
-      const firstItem = parsedBlocks[0];
-      const extractedTitle = (firstItem.content || '').replace(/<[^>]+>/g, '').trim();
+        // 1st heading becomes Title
+        const first = parsedBlocks[0];
+        const newTitle = (first.content || '').replace(/<[^>]+>/g, '').trim();
 
-      // 2nd item becomes Subtitle if short (< 150 chars) and not a heading
-      let extractedSubtitle = '';
-      let bodyStartIndex = 1;
+        // 2nd item becomes Subtitle if short (< 150 chars)
+        let newSubtitle = '';
+        let bodyStartIndex = 1;
 
-      if (
-        parsedBlocks.length > 1 &&
-        parsedBlocks[1].type === 'paragraph' &&
-        parsedBlocks[1].content.replace(/<[^>]+>/g, '').length < 150
-      ) {
-        extractedSubtitle = parsedBlocks[1].content.replace(/<[^>]+>/g, '').trim();
-        bodyStartIndex = 2;
-      }
-
-      const remainingBlocks = parsedBlocks.slice(bodyStartIndex);
-      const finalBlocks =
-        remainingBlocks.length > 0 ? remainingBlocks : [createEmptyBlock('paragraph')];
-
-      setTitle(extractedTitle);
-      setSubtitle(extractedSubtitle);
-      setBlocks(finalBlocks);
-      markDirty();
-      toast(`Imported story with ${finalBlocks.length} sections preserved.`);
-      return;
-    }
-
-    // SCENARIO 2: Multi-block pasted into an existing block
-    if (isMultiBlock && blockIndex !== null) {
-      e.preventDefault();
-
-      setBlocks((prev) => {
-        const next = [...prev];
-        const currentBlock = next[blockIndex];
-
-        // If current block is empty, replace it; otherwise insert after
         if (
-          currentBlock &&
-          currentBlock.type === 'paragraph' &&
-          (!currentBlock.content || !currentBlock.content.trim())
+          parsedBlocks.length > 1 &&
+          parsedBlocks[1].type === 'paragraph' &&
+          parsedBlocks[1].content.replace(/<[^>]+>/g, '').length < 150
         ) {
-          next.splice(blockIndex, 1, ...parsedBlocks);
-        } else {
-          next.splice(blockIndex + 1, 0, ...parsedBlocks);
+          newSubtitle = parsedBlocks[1].content.replace(/<[^>]+>/g, '').trim();
+          bodyStartIndex = 2;
         }
-        return next;
-      });
 
-      markDirty();
-      toast(`Inserted ${parsedBlocks.length} blocks.`);
+        const remaining = parsedBlocks.slice(bodyStartIndex);
+        const bodyHtml = blocksToHtml(remaining);
 
-      const targetFocus = Math.min(
-        blocks.length + parsedBlocks.length - 1,
-        blockIndex + parsedBlocks.length
-      );
-      setTimeout(() => {
-        blockRefs.current[targetFocus]?.focus();
-      }, 50);
-      return;
+        setTitle(newTitle);
+        setSubtitle(newSubtitle);
+        if (bodyRef.current) {
+          bodyRef.current.innerHTML = bodyHtml;
+        }
+        markDirty();
+        toast('Story imported with structure preserved.');
+        return;
+      }
     }
 
-    // SCENARIO 3: Single paragraph or inline snippet -> let native contenteditable handle with formatting
-  }, [title, blocks, markDirty, toast]);
+    // Standard Rich Paste: Preserve formatting from Google Docs, Word, Notion, Canva, Web
+    const rawHtml = clipboardData.getData('text/html');
+    if (rawHtml && rawHtml.trim()) {
+      e.preventDefault();
+      const sanitized = sanitizeInlineHtml(rawHtml);
+      // If sanitized contains semantic HTML, insert it
+      if (sanitized) {
+        document.execCommand('insertHTML', false, sanitized);
+      } else {
+        const text = clipboardData.getData('text/plain');
+        document.execCommand('insertText', false, text);
+      }
+      markDirty();
+      return;
+    }
+  };
 
-  // Paste handler specifically for Title field
+  // Paste into Title field
   const handleTitlePaste = (e) => {
     const clipboardData = e.clipboardData;
     if (!clipboardData) return;
 
     const parsedBlocks = processClipboardData(clipboardData);
-    if (!parsedBlocks || parsedBlocks.length <= 1) return; // Allow normal title paste
+    if (!parsedBlocks || parsedBlocks.length <= 1) return;
 
-    // Multi-block article pasted into Title field: distribute cleanly
+    // Full article pasted into Title: distribute cleanly
     e.preventDefault();
-    const firstItem = parsedBlocks[0];
-    const newTitle = (firstItem.content || '').replace(/<[^>]+>/g, '').trim();
+    const first = parsedBlocks[0];
+    const newTitle = (first.content || '').replace(/<[^>]+>/g, '').trim();
 
     let newSubtitle = '';
     let bodyStartIndex = 1;
@@ -531,240 +542,16 @@ export default function StudioEditor() {
       bodyStartIndex = 2;
     }
 
-    const remainingBlocks = parsedBlocks.slice(bodyStartIndex);
-    const finalBlocks =
-      remainingBlocks.length > 0 ? remainingBlocks : [createEmptyBlock('paragraph')];
+    const remaining = parsedBlocks.slice(bodyStartIndex);
+    const bodyHtml = blocksToHtml(remaining);
 
     setTitle(newTitle);
     if (newSubtitle) setSubtitle(newSubtitle);
-    setBlocks(finalBlocks);
+    if (bodyRef.current) {
+      bodyRef.current.innerHTML = bodyHtml;
+    }
     markDirty();
-    toast(`Story structured automatically.`);
-  };
-
-  // Keyboard navigation & markdown shortcuts within blocks
-  const handleBlockKeyDown = (e, index) => {
-    const block = blocks[index];
-    const text = block.content || '';
-
-    // Markdown Shortcut Triggers on Space
-    if (e.key === ' ' && block.type === 'paragraph') {
-      if (text === '#') {
-        e.preventDefault();
-        transformBlock(index, 'heading', { level: 1, content: '' });
-        return;
-      }
-      if (text === '##') {
-        e.preventDefault();
-        transformBlock(index, 'heading', { level: 2, content: '' });
-        return;
-      }
-      if (text === '###') {
-        e.preventDefault();
-        transformBlock(index, 'heading', { level: 3, content: '' });
-        return;
-      }
-      if (text === '>') {
-        e.preventDefault();
-        transformBlock(index, 'quote', { content: '' });
-        return;
-      }
-      if (text === '-' || text === '*') {
-        e.preventDefault();
-        transformBlock(index, 'bullet_list', { items: [''] });
-        return;
-      }
-      if (text === '1.') {
-        e.preventDefault();
-        transformBlock(index, 'numbered_list', { items: [''] });
-        return;
-      }
-    }
-
-    // Divider Shortcut on Enter: "---"
-    if (e.key === 'Enter' && text.trim() === '---') {
-      e.preventDefault();
-      transformBlock(index, 'divider');
-      insertBlockAfter(index, 'paragraph');
-      return;
-    }
-
-    // Slash command trigger
-    if (e.key === '/' && (!text.trim() || text.endsWith(' '))) {
-      setSlashMenu({
-        blockIndex: index,
-        filter: '',
-        selectedIndex: 0,
-      });
-      return;
-    }
-
-    // Enter in Paragraph / Heading / Quote: creates new paragraph below
-    if (e.key === 'Enter' && !e.shiftKey && !slashMenu) {
-      if (block.type === 'paragraph' || block.type === 'heading' || block.type === 'quote') {
-        e.preventDefault();
-        insertBlockAfter(index, 'paragraph');
-        return;
-      }
-    }
-
-    // Backspace on empty block: remove and focus previous
-    if (e.key === 'Backspace' && (!text || !text.trim() || text === '<br>') && blocks.length > 1) {
-      e.preventDefault();
-      removeBlock(index);
-      return;
-    }
-
-    // Arrow Up at start of block: focus previous block
-    if (e.key === 'ArrowUp') {
-      const isStart = e.target.selectionStart === 0 || window.getSelection()?.anchorOffset === 0;
-      if (isStart) {
-        if (index > 0) {
-          e.preventDefault();
-          blockRefs.current[index - 1]?.focus();
-        } else {
-          subtitleRef.current?.focus();
-        }
-        return;
-      }
-    }
-
-    // Arrow Down at end of block: focus next block
-    if (e.key === 'ArrowDown') {
-      const isEnd =
-        e.target.selectionEnd === text.length ||
-        window.getSelection()?.anchorOffset >= (e.target.innerText?.length || 0);
-      if (isEnd && index < blocks.length - 1) {
-        e.preventDefault();
-        blockRefs.current[index + 1]?.focus();
-        return;
-      }
-    }
-  };
-
-  // Slash Command Menu Keyboard Navigation
-  useEffect(() => {
-    if (!slashMenu) return;
-
-    const filtered = BLOCK_TYPES.filter((b) => {
-      if (!slashMenu.filter) return true;
-      const q = slashMenu.filter.toLowerCase();
-      return b.label.toLowerCase().includes(q) || b.keywords.some((k) => k.includes(q));
-    });
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setSlashMenu(null);
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSlashMenu((prev) => ({
-          ...prev,
-          selectedIndex: (prev.selectedIndex + 1) % Math.max(1, filtered.length),
-        }));
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSlashMenu((prev) => ({
-          ...prev,
-          selectedIndex: (prev.selectedIndex - 1 + filtered.length) % Math.max(1, filtered.length),
-        }));
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        const selected = filtered[slashMenu.selectedIndex] || filtered[0];
-        if (selected) {
-          const idx = slashMenu.blockIndex;
-          const currentB = blocks[idx];
-          if (
-            currentB &&
-            currentB.type === 'paragraph' &&
-            (!currentB.content.trim() || currentB.content === '/')
-          ) {
-            transformBlock(idx, selected.type, { level: selected.level });
-          } else {
-            insertBlockAfter(idx, selected.type, { level: selected.level });
-          }
-          setSlashMenu(null);
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [slashMenu, blocks, insertBlockAfter, transformBlock]);
-
-  // Floating Selection Formatting Toolbar
-  const handleSelectionCheck = useCallback((blockIndex) => {
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || !selection.toString().trim()) {
-      setInlineToolbar(null);
-      return;
-    }
-    try {
-      const range = selection.getRangeAt(0);
-      const rect = range.getBoundingClientRect();
-      setInlineToolbar({
-        top: rect.top - 46,
-        left: rect.left + rect.width / 2,
-        blockIndex,
-      });
-    } catch {
-      setInlineToolbar(null);
-    }
-  }, []);
-
-  useEffect(() => {
-    const handleDocumentSelection = () => {
-      const selection = window.getSelection();
-      if (!selection || selection.isCollapsed || !selection.toString().trim()) {
-        setInlineToolbar(null);
-      }
-    };
-    document.addEventListener('selectionchange', handleDocumentSelection);
-    return () => document.removeEventListener('selectionchange', handleDocumentSelection);
-  }, []);
-
-  const applyInlineFormat = (type) => {
-    if (type === 'bold') document.execCommand('bold');
-    if (type === 'italic') document.execCommand('italic');
-    if (type === 'underline') document.execCommand('underline');
-    if (type === 'code') {
-      const selection = window.getSelection();
-      if (selection && !selection.isCollapsed) {
-        document.execCommand('insertHTML', false, `<code>${selection.toString()}</code>`);
-      }
-    }
-    if (type === 'link') {
-      const url = prompt('Enter link URL:');
-      if (url) document.execCommand('createLink', false, url);
-    }
-    setInlineToolbar(null);
-    markDirty();
-  };
-
-  // Image replacement helper for body image block
-  const handleReplaceBlockImage = (index) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async (ev) => {
-        try {
-          const oldFileId = blocks[index]?.fileId;
-          const res = await uploadImage(ev.target.result, file.name);
-          if (res?.url) {
-            updateBlock(index, { url: res.url, fileId: res.fileId });
-            if (oldFileId) deleteImage(oldFileId).catch(() => {});
-            toast('Image replaced.');
-          }
-        } catch (err) {
-          toast(err.message || 'Image replacement failed.');
-        }
-      };
-      reader.readAsDataURL(file);
-    };
-    input.click();
+    toast('Story structured automatically.');
   };
 
   if (loading) {
@@ -791,7 +578,7 @@ export default function StudioEditor() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed top-18 left-1/2 -translate-x-1/2 z-[600] px-4 py-2 bg-[#141414] border border-white/[0.1] text-xs font-mono tracking-wider text-[#EEE9DC] rounded shadow-2xl flex items-center gap-2"
+            className="fixed top-24 left-1/2 -translate-x-1/2 z-[600] px-4 py-2 bg-[#141414] border border-white/[0.1] text-xs font-mono tracking-wider text-[#EEE9DC] rounded shadow-2xl flex items-center gap-2"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A]" />
             {toastMessage}
@@ -799,7 +586,7 @@ export default function StudioEditor() {
         )}
       </AnimatePresence>
 
-      {/* Unsaved Changes Confirmation Modal */}
+      {/* Unsaved Changes Warning Modal */}
       <AnimatePresence>
         {showLeaveModal && (
           <motion.div
@@ -842,28 +629,30 @@ export default function StudioEditor() {
         )}
       </AnimatePresence>
 
-      {/* Floating Inline Formatting Toolbar */}
+      {/* Floating Selection Formatting Popover */}
       <AnimatePresence>
-        {inlineToolbar && (
+        {selectionToolbar && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 8 }}
+            initial={{ opacity: 0, scale: 0.9, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 8 }}
+            exit={{ opacity: 0, scale: 0.9, y: 6 }}
             style={{
               position: 'fixed',
-              top: `${inlineToolbar.top}px`,
-              left: `${inlineToolbar.left}px`,
+              top: `${selectionToolbar.top}px`,
+              left: `${selectionToolbar.left}px`,
               transform: 'translateX(-50%)',
             }}
-            className="z-[550] bg-[#141414] border border-white/[0.12] rounded-md px-1.5 py-1 flex items-center gap-1 shadow-2xl"
+            className="z-[550] bg-[#141414] border border-white/[0.12] rounded-md px-1 py-1 flex items-center gap-1 shadow-2xl"
           >
             <button
               type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
-                applyInlineFormat('bold');
+                executeCommand('bold');
               }}
-              className="px-2 py-1 rounded text-xs font-bold text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
+              className={`px-2 py-1 rounded text-xs font-bold font-mono transition-colors ${
+                activeFormats.bold ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC]'
+              }`}
             >
               B
             </button>
@@ -871,9 +660,11 @@ export default function StudioEditor() {
               type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
-                applyInlineFormat('italic');
+                executeCommand('italic');
               }}
-              className="px-2 py-1 rounded text-xs italic text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
+              className={`px-2 py-1 rounded text-xs italic font-mono transition-colors ${
+                activeFormats.italic ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC]'
+              }`}
             >
               I
             </button>
@@ -881,9 +672,11 @@ export default function StudioEditor() {
               type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
-                applyInlineFormat('underline');
+                executeCommand('underline');
               }}
-              className="px-2 py-1 rounded text-xs underline text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
+              className={`px-2 py-1 rounded text-xs underline font-mono transition-colors ${
+                activeFormats.underline ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC]'
+              }`}
             >
               U
             </button>
@@ -891,45 +684,33 @@ export default function StudioEditor() {
               type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
-                applyInlineFormat('link');
+                executeCommand('createLink');
               }}
-              className="px-2 py-1 rounded text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
+              className="px-2 py-1 rounded text-xs text-[#AAA394] hover:text-[#EEE9DC] font-mono transition-colors"
             >
               Link
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                applyInlineFormat('code');
-              }}
-              className="px-2 py-1 rounded text-xs text-[#C8A15A] hover:bg-white/[0.08] transition-colors font-mono"
-            >
-              {'</>'}
             </button>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Minimal Sticky Top Bar */}
-      <header className="sticky top-0 z-[200] h-14 sm:h-16 bg-[#080808]/95 backdrop-blur-md border-b border-white/[0.08] px-4 sm:px-8 flex items-center justify-between">
-        {/* Left: Back to Journal */}
-        <div className="flex items-center gap-4 min-w-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (isDirty.current) {
-                setShowLeaveModal(true);
-              } else {
-                navigate('/studio');
-              }
-            }}
-            className="text-xs font-mono uppercase tracking-[0.2em] text-[#AAA394] hover:text-[#EEE9DC] flex items-center gap-1.5 transition-colors flex-shrink-0"
-          >
-            <span>←</span>
-            <span>JOURNAL</span>
-          </button>
-        </div>
+      <header className="sticky top-0 z-[200] h-14 bg-[#080808]/95 backdrop-blur-md border-b border-white/[0.08] px-4 sm:px-8 flex items-center justify-between">
+        {/* Left: Back Link */}
+        <button
+          type="button"
+          onClick={() => {
+            if (isDirty.current) {
+              setShowLeaveModal(true);
+            } else {
+              navigate('/studio');
+            }
+          }}
+          className="text-xs font-mono uppercase tracking-[0.2em] text-[#AAA394] hover:text-[#EEE9DC] flex items-center gap-1.5 transition-colors flex-shrink-0"
+        >
+          <span>←</span>
+          <span>JOURNAL</span>
+        </button>
 
         {/* Center: Live Autosave Status */}
         <div className="flex items-center gap-2 text-xs font-mono tracking-wider">
@@ -962,9 +743,8 @@ export default function StudioEditor() {
           )}
         </div>
 
-        {/* Right: Actions (Preview, Save, Publish, Settings) */}
+        {/* Right: Actions */}
         <div className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0">
-          {/* Settings Trigger */}
           <button
             onClick={() => setShowSettings(!showSettings)}
             title="Article Settings"
@@ -977,7 +757,6 @@ export default function StudioEditor() {
             SETTINGS
           </button>
 
-          {/* Preview */}
           {currentId && (
             <Link
               to={`/studio/preview/${currentId}`}
@@ -989,7 +768,6 @@ export default function StudioEditor() {
             </Link>
           )}
 
-          {/* Save Draft */}
           <button
             onClick={() => performSave({ overrideStatus: 'draft', silent: false })}
             className="px-3.5 py-1.5 rounded border border-white/[0.1] hover:border-white/20 text-xs font-mono tracking-wider text-[#EEE9DC] bg-[#141414] hover:bg-[#181818] transition-colors uppercase"
@@ -997,7 +775,6 @@ export default function StudioEditor() {
             SAVE
           </button>
 
-          {/* Publish */}
           <button
             onClick={handlePublish}
             className="px-4 py-1.5 rounded bg-[#C8A15A] hover:bg-[#D4AF37] text-[#080808] text-xs font-mono tracking-wider uppercase font-semibold transition-colors"
@@ -1007,8 +784,250 @@ export default function StudioEditor() {
         </div>
       </header>
 
-      {/* Writing Canvas (Centered ~700–740px Continuous Column) */}
-      <main ref={canvasRef} className="max-w-[740px] mx-auto px-6 pt-10 pb-36">
+      {/* Sticky Rich-Text Document Toolbar */}
+      <div className="sticky top-14 z-[190] bg-[#0c0c0c]/95 backdrop-blur border-b border-white/[0.06] px-4 sm:px-8 py-1.5 overflow-x-auto">
+        <div className="max-w-[760px] mx-auto flex items-center justify-between gap-1 text-xs font-mono">
+          {/* Format Group */}
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('bold');
+              }}
+              title="Bold (Cmd+B)"
+              className={`w-7 h-7 rounded flex items-center justify-center font-bold text-xs transition-colors ${
+                activeFormats.bold ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              B
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('italic');
+              }}
+              title="Italic (Cmd+I)"
+              className={`w-7 h-7 rounded flex items-center justify-center italic text-xs transition-colors ${
+                activeFormats.italic ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              I
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('underline');
+              }}
+              title="Underline (Cmd+U)"
+              className={`w-7 h-7 rounded flex items-center justify-center underline text-xs transition-colors ${
+                activeFormats.underline ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              U
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('strikeThrough');
+              }}
+              title="Strikethrough"
+              className={`w-7 h-7 rounded flex items-center justify-center line-through text-xs transition-colors ${
+                activeFormats.strikeThrough ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              S
+            </button>
+          </div>
+
+          <div className="w-px h-4 bg-white/[0.08] mx-1" />
+
+          {/* Heading Structure Group */}
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('formatBlock', '<p>');
+              }}
+              title="Paragraph"
+              className={`px-2 h-7 rounded flex items-center justify-center text-xs transition-colors ${
+                activeFormats.p ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              ¶
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('formatBlock', '<h1>');
+              }}
+              title="Heading 1"
+              className={`px-2 h-7 rounded flex items-center justify-center text-xs font-bold transition-colors ${
+                activeFormats.h1 ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              H1
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('formatBlock', '<h2>');
+              }}
+              title="Heading 2"
+              className={`px-2 h-7 rounded flex items-center justify-center text-xs font-semibold transition-colors ${
+                activeFormats.h2 ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              H2
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('formatBlock', '<h3>');
+              }}
+              title="Heading 3"
+              className={`px-2 h-7 rounded flex items-center justify-center text-xs font-medium transition-colors ${
+                activeFormats.h3 ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              H3
+            </button>
+          </div>
+
+          <div className="w-px h-4 bg-white/[0.08] mx-1" />
+
+          {/* Lists Group */}
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('insertUnorderedList');
+              }}
+              title="Bullet list"
+              className={`w-7 h-7 rounded flex items-center justify-center text-xs transition-colors ${
+                activeFormats.bulletList ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              •
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('insertOrderedList');
+              }}
+              title="Numbered list"
+              className={`px-1.5 h-7 rounded flex items-center justify-center text-xs transition-colors ${
+                activeFormats.numberedList ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              1.
+            </button>
+          </div>
+
+          <div className="w-px h-4 bg-white/[0.08] mx-1" />
+
+          {/* Content Group */}
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('formatBlock', '<blockquote>');
+              }}
+              title="Quote"
+              className={`w-7 h-7 rounded flex items-center justify-center text-xs italic font-serif transition-colors ${
+                activeFormats.quote ? 'bg-[#C8A15A]/20 text-[#C8A15A]' : 'text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06]'
+              }`}
+            >
+              “
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('createLink');
+              }}
+              title="Insert Link"
+              className="px-2 h-7 rounded flex items-center justify-center text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06] transition-colors"
+            >
+              Link
+            </button>
+            <button
+              type="button"
+              onClick={() => bodyImageInputRef.current?.click()}
+              disabled={uploadingBodyImage}
+              title="Upload Image via ImageKit"
+              className="px-2 h-7 rounded flex items-center justify-center gap-1 text-xs text-[#C8A15A] hover:bg-white/[0.06] transition-colors"
+            >
+              <span>🖼</span>
+              <span className="hidden sm:inline">Image</span>
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('insertHorizontalRule');
+              }}
+              title="Divider line"
+              className="w-7 h-7 rounded flex items-center justify-center text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06] transition-colors"
+            >
+              —
+            </button>
+          </div>
+
+          <div className="w-px h-4 bg-white/[0.08] mx-1" />
+
+          {/* History Group */}
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('undo');
+              }}
+              title="Undo (Cmd+Z)"
+              className="w-7 h-7 rounded flex items-center justify-center text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06] transition-colors"
+            >
+              ↶
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                executeCommand('redo');
+              }}
+              title="Redo (Cmd+Shift+Z)"
+              className="w-7 h-7 rounded flex items-center justify-center text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.06] transition-colors"
+            >
+              ↷
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Hidden File Input for Body Image Upload via ImageKit */}
+      <input
+        ref={bodyImageInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleBodyImageUpload(file);
+        }}
+      />
+
+      {/* Centered Document Canvas (~740px) */}
+      <main className="max-w-[740px] mx-auto px-6 pt-10 pb-36">
         {/* Cover Image Section */}
         <div className="mb-10">
           {coverUrl ? (
@@ -1061,9 +1080,9 @@ export default function StudioEditor() {
           )}
         </div>
 
-        {/* Editorial Article Header (Title, Subtitle, Category, Reading Time) */}
+        {/* Editorial Article Header */}
         <header className="mb-8">
-          {/* Large Title: zero-border, continuous feeling */}
+          {/* Borderless Title */}
           <textarea
             ref={titleRef}
             rows={1}
@@ -1084,7 +1103,7 @@ export default function StudioEditor() {
             className="w-full bg-transparent resize-none overflow-hidden text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-[1.1] border-none p-0 selection:bg-[#C8A15A]/25"
           />
 
-          {/* Subtitle / Excerpt: muted ivory, continuous */}
+          {/* Borderless Subtitle */}
           <div className="mt-4">
             <textarea
               ref={subtitleRef}
@@ -1098,7 +1117,7 @@ export default function StudioEditor() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  blockRefs.current[0]?.focus();
+                  bodyRef.current?.focus();
                 } else if (e.key === 'Backspace' && !subtitle) {
                   e.preventDefault();
                   titleRef.current?.focus();
@@ -1109,7 +1128,7 @@ export default function StudioEditor() {
             />
           </div>
 
-          {/* Category Selector + Computed Reading Time */}
+          {/* Category Selector + Live Read Time */}
           <div className="flex items-center flex-wrap gap-3 text-xs font-mono text-[#AAA394] uppercase tracking-[0.16em] mt-6 relative">
             <div className="relative" ref={categoryMenuRef}>
               <button
@@ -1159,448 +1178,118 @@ export default function StudioEditor() {
             <span>{readingTime}</span>
           </div>
 
-          {/* Subtle Hairline Divider */}
           <div className="mt-6 border-b border-white/[0.08]" />
         </header>
 
-        {/* Continuous Writing Canvas (Zero visible block boxes) */}
-        <div className="space-y-6 relative">
-          {blocks.map((block, index) => (
-            <div
-              key={block.id}
-              onMouseEnter={() => setHoveredBlockIndex(index)}
-              onMouseLeave={() => setHoveredBlockIndex(null)}
-              className="relative group/block"
-            >
-              {/* Subtle Gutter Controls (Hidden by default, appears faintly on block hover) */}
-              <div
-                className={`absolute -left-10 top-1.5 transition-opacity flex items-center gap-1 z-30 block-menu-container ${
-                  hoveredBlockIndex === index || activeMenuBlockIndex === index
-                    ? 'opacity-80'
-                    : 'opacity-0'
-                }`}
-              >
-                <button
-                  type="button"
-                  title="Add paragraph below"
-                  onClick={() => insertBlockAfter(index, 'paragraph')}
-                  className="w-5 h-5 rounded flex items-center justify-center text-[#AAA394]/60 hover:text-[#EEE9DC] text-xs font-mono transition-colors"
-                >
-                  +
-                </button>
-                <div className="relative">
-                  <button
-                    type="button"
-                    title="Block options"
-                    onClick={() =>
-                      setActiveMenuBlockIndex(activeMenuBlockIndex === index ? null : index)
-                    }
-                    className="w-5 h-5 rounded flex items-center justify-center text-[#AAA394]/60 hover:text-[#EEE9DC] text-xs font-mono transition-colors"
-                  >
-                    ⋮⋮
-                  </button>
+        {/* Continuous Article Body (Single Document Feel) */}
+        <div
+          ref={bodyRef}
+          contentEditable
+          suppressContentEditableWarning
+          onInput={markDirty}
+          onPaste={handleBodyPaste}
+          data-placeholder="Tell your story... Write or paste from Google Docs, Word, or Notion."
+          className="editorial-canvas-body focus:outline-none min-h-[450px]"
+        />
 
-                  <AnimatePresence>
-                    {activeMenuBlockIndex === index && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.95, y: 4 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.95, y: 4 }}
-                        className="absolute left-0 top-full mt-1 w-44 bg-[#101010] border border-white/[0.1] rounded-md py-1 shadow-2xl z-50 text-xs font-mono"
-                      >
-                        <button
-                          type="button"
-                          disabled={index === 0}
-                          onClick={() => moveBlock(index, -1)}
-                          className="w-full text-left px-3 py-1.5 text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors disabled:opacity-30"
-                        >
-                          ↑ Move Up
-                        </button>
-                        <button
-                          type="button"
-                          disabled={index === blocks.length - 1}
-                          onClick={() => moveBlock(index, 1)}
-                          className="w-full text-left px-3 py-1.5 text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors disabled:opacity-30"
-                        >
-                          ↓ Move Down
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => duplicateBlock(index)}
-                          className="w-full text-left px-3 py-1.5 text-[#AAA394] hover:text-[#EEE9DC] hover:bg-[#181818] transition-colors"
-                        >
-                          ⧉ Duplicate
-                        </button>
-                        <div className="border-t border-white/[0.06] my-1" />
-                        <button
-                          type="button"
-                          onClick={() => removeBlock(index)}
-                          className="w-full text-left px-3 py-1.5 text-red-400 hover:bg-red-950/40 transition-colors"
-                        >
-                          ✕ Delete Block
-                        </button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </div>
-
-              {/* 1. Paragraph Block (Continuous editorial text) */}
-              {block.type === 'paragraph' && (
-                <div>
-                  <textarea
-                    ref={(el) => (blockRefs.current[index] = el)}
-                    rows={1}
-                    value={block.content || ''}
-                    onSelect={() => handleSelectionCheck(index)}
-                    onPaste={(e) => handlePaste(e, index)}
-                    onChange={(e) => {
-                      updateBlock(index, { content: e.target.value });
-                      autoResize(e.target);
-                    }}
-                    onKeyDown={(e) => handleBlockKeyDown(e, index)}
-                    placeholder={index === 0 ? "Tell your story... Type '/' for block commands" : '...'}
-                    className="w-full bg-transparent resize-none overflow-hidden text-[18px] sm:text-[19px] md:text-[20px] text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-[1.8] font-normal border-none p-0 selection:bg-[#C8A15A]/25"
-                  />
-                </div>
-              )}
-
-              {/* 2. Heading Block (H1, H2, H3) */}
-              {block.type === 'heading' && (
-                <div className="mt-8 mb-3">
-                  <input
-                    ref={(el) => (blockRefs.current[index] = el)}
-                    type="text"
-                    value={block.content || ''}
-                    onSelect={() => handleSelectionCheck(index)}
-                    onPaste={(e) => handlePaste(e, index)}
-                    onChange={(e) => updateBlock(index, { content: e.target.value })}
-                    onKeyDown={(e) => handleBlockKeyDown(e, index)}
-                    placeholder={`Heading ${block.level || 2}...`}
-                    className={`w-full bg-transparent text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none font-bold tracking-tight border-none p-0 selection:bg-[#C8A15A]/25 ${
-                      block.level === 1
-                        ? 'text-3xl sm:text-4xl md:text-[50px] leading-[1.15]'
-                        : block.level === 3
-                        ? 'text-xl sm:text-2xl md:text-[26px] leading-snug'
-                        : 'text-2xl sm:text-3xl md:text-[36px] leading-snug'
-                    }`}
-                  />
-                </div>
-              )}
-
-              {/* 3. Quote Block */}
-              {block.type === 'quote' && (
-                <div className="my-8 pl-6 sm:pl-8 border-l-2 border-[#C8A15A]">
-                  <textarea
-                    ref={(el) => (blockRefs.current[index] = el)}
-                    rows={2}
-                    value={block.content || ''}
-                    onSelect={() => handleSelectionCheck(index)}
-                    onPaste={(e) => handlePaste(e, index)}
-                    onChange={(e) => {
-                      updateBlock(index, { content: e.target.value });
-                      autoResize(e.target);
-                    }}
-                    onKeyDown={(e) => handleBlockKeyDown(e, index)}
-                    placeholder="Enter pull quote..."
-                    className="w-full bg-transparent resize-none overflow-hidden text-xl sm:text-2xl font-serif italic text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-relaxed border-none p-0 selection:bg-[#C8A15A]/25"
-                  />
-                  <input
-                    type="text"
-                    value={block.citation || ''}
-                    onChange={(e) => updateBlock(index, { citation: e.target.value })}
-                    placeholder="— Citation / Source"
-                    className="w-full bg-transparent text-xs font-mono uppercase tracking-widest text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none mt-2 border-none p-0"
-                  />
-                </div>
-              )}
-
-              {/* 4. Image Block */}
-              {block.type === 'image' && (
-                <div className="my-8">
-                  {block.url ? (
-                    <figure className="relative group/img rounded-sm overflow-hidden border border-white/[0.08] bg-[#101010]">
-                      <img
-                        src={block.url}
-                        alt={block.alt || 'Story visual'}
-                        className="w-full h-auto object-cover max-h-[640px]"
-                      />
-                      <div className="absolute top-3 right-3 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center gap-2 bg-[#080808]/85 backdrop-blur-sm px-2 py-1 rounded border border-white/[0.1]">
-                        <button
-                          type="button"
-                          onClick={() => handleReplaceBlockImage(index)}
-                          className="px-2 py-0.5 text-[10px] font-mono uppercase text-[#EEE9DC] hover:text-[#C8A15A]"
-                        >
-                          Replace
-                        </button>
-                        <span className="text-white/20">·</span>
-                        <button
-                          type="button"
-                          onClick={() => removeBlock(index)}
-                          className="px-2 py-0.5 text-[10px] font-mono uppercase text-red-400 hover:text-red-300"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                      <div className="p-3 bg-[#0c0c0c] border-t border-white/[0.06] flex items-center gap-3">
-                        <input
-                          type="text"
-                          value={block.caption || ''}
-                          onChange={(e) => updateBlock(index, { caption: e.target.value })}
-                          placeholder="Add caption (optional)..."
-                          className="flex-1 bg-transparent text-xs font-mono text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none italic"
-                        />
-                        <input
-                          type="text"
-                          value={block.alt || ''}
-                          onChange={(e) => updateBlock(index, { alt: e.target.value })}
-                          placeholder="Alt text"
-                          className="w-36 bg-transparent text-xs font-mono text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none"
-                        />
-                      </div>
-                    </figure>
-                  ) : (
-                    <div className="border border-dashed border-white/[0.1] hover:border-[#C8A15A]/40 rounded-sm p-6 text-center transition-colors">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        id={`upload-block-${block.id}`}
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = async (ev) => {
-                            try {
-                              const res = await uploadImage(ev.target.result, file.name);
-                              if (res?.url) {
-                                updateBlock(index, { url: res.url, fileId: res.fileId });
-                                toast('Image uploaded to ImageKit.');
-                              }
-                            } catch (err) {
-                              toast(err.message || 'Upload failed.');
-                            }
-                          };
-                          reader.readAsDataURL(file);
-                        }}
-                      />
-                      <label
-                        htmlFor={`upload-block-${block.id}`}
-                        className="cursor-pointer text-xs font-mono uppercase tracking-widest text-[#C8A15A] hover:underline"
-                      >
-                        + Upload Image via ImageKit
-                      </label>
-                      <p className="text-[10px] font-mono text-[#AAA394]/40 mt-1">
-                        Or enter external image URL below
-                      </p>
-                      <input
-                        type="url"
-                        placeholder="https://..."
-                        onBlur={(e) => {
-                          if (e.target.value) {
-                            updateBlock(index, { url: e.target.value });
-                          }
-                        }}
-                        className="mt-2 w-full max-w-sm mx-auto bg-[#141414] border border-white/[0.08] rounded px-3 py-1 text-xs text-[#EEE9DC] font-mono focus:outline-none"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 5. Bullet List */}
-              {block.type === 'bullet_list' && (
-                <div className="my-6 pl-2 space-y-2">
-                  {(block.items || ['']).map((item, itemIdx) => (
-                    <div key={itemIdx} className="flex items-start gap-3">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A] mt-3 flex-shrink-0" />
-                      <input
-                        type="text"
-                        value={item}
-                        onChange={(e) => {
-                          const nextItems = [...(block.items || [])];
-                          nextItems[itemIdx] = e.target.value;
-                          updateBlock(index, { items: nextItems });
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            const nextItems = [...(block.items || [])];
-                            nextItems.splice(itemIdx + 1, 0, '');
-                            updateBlock(index, { items: nextItems });
-                          } else if (e.key === 'Backspace' && !item && block.items.length > 1) {
-                            e.preventDefault();
-                            const nextItems = block.items.filter((_, i) => i !== itemIdx);
-                            updateBlock(index, { items: nextItems });
-                          }
-                        }}
-                        placeholder="List item..."
-                        className="flex-1 bg-transparent text-[18px] text-[#EEE9DC] focus:outline-none border-none p-0"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* 6. Numbered List */}
-              {block.type === 'numbered_list' && (
-                <div className="my-6 pl-2 space-y-2">
-                  {(block.items || ['']).map((item, itemIdx) => (
-                    <div key={itemIdx} className="flex items-start gap-3">
-                      <span className="font-mono text-xs text-[#C8A15A] mt-1.5 w-5 flex-shrink-0">
-                        {String(itemIdx + 1).padStart(2, '0')}.
-                      </span>
-                      <input
-                        type="text"
-                        value={item}
-                        onChange={(e) => {
-                          const nextItems = [...(block.items || [])];
-                          nextItems[itemIdx] = e.target.value;
-                          updateBlock(index, { items: nextItems });
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            const nextItems = [...(block.items || [])];
-                            nextItems.splice(itemIdx + 1, 0, '');
-                            updateBlock(index, { items: nextItems });
-                          } else if (e.key === 'Backspace' && !item && block.items.length > 1) {
-                            e.preventDefault();
-                            const nextItems = block.items.filter((_, i) => i !== itemIdx);
-                            updateBlock(index, { items: nextItems });
-                          }
-                        }}
-                        placeholder="List item..."
-                        className="flex-1 bg-transparent text-[18px] text-[#EEE9DC] focus:outline-none border-none p-0"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* 7. Code Block */}
-              {block.type === 'code' && (
-                <div className="my-8 rounded-sm overflow-hidden border border-white/[0.08] bg-[#0C0C0C]">
-                  <div className="px-4 py-1.5 bg-[#141414] border-b border-white/[0.06] flex items-center justify-between text-xs font-mono">
-                    <input
-                      type="text"
-                      value={block.language || 'javascript'}
-                      onChange={(e) => updateBlock(index, { language: e.target.value })}
-                      placeholder="language (e.g. typescript, python)"
-                      className="bg-transparent text-[10px] uppercase tracking-widest text-[#C8A15A] focus:outline-none"
-                    />
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={block.code || ''}
-                    onChange={(e) => {
-                      updateBlock(index, { code: e.target.value });
-                      autoResize(e.target);
-                    }}
-                    placeholder="// paste code here..."
-                    className="w-full p-4 bg-transparent font-mono text-xs leading-relaxed text-[#EEE9DC] focus:outline-none resize-none"
-                  />
-                </div>
-              )}
-
-              {/* 8. Callout Block */}
-              {block.type === 'callout' && (
-                <div className="my-8 p-6 rounded-sm border-l-2 border-[#C8A15A] bg-[#121212] border border-white/[0.04]">
-                  <input
-                    type="text"
-                    value={block.title || ''}
-                    onChange={(e) => updateBlock(index, { title: e.target.value })}
-                    placeholder="Callout title (optional)..."
-                    className="w-full bg-transparent text-xs font-mono uppercase tracking-wider text-[#EEE9DC] font-semibold focus:outline-none mb-2 border-none p-0"
-                  />
-                  <textarea
-                    rows={2}
-                    value={block.content || ''}
-                    onChange={(e) => {
-                      updateBlock(index, { content: e.target.value });
-                      autoResize(e.target);
-                    }}
-                    placeholder="Callout content..."
-                    className="w-full bg-transparent resize-none text-[16px] text-[#C8BFAE] focus:outline-none leading-relaxed border-none p-0"
-                  />
-                </div>
-              )}
-
-              {/* 9. Video Block */}
-              {block.type === 'video' && (
-                <div className="my-8 p-4 rounded-sm border border-white/[0.08] bg-[#101010]">
-                  <label className="text-[10px] font-mono uppercase tracking-wider text-[#C8A15A] block mb-2">
-                    Video Embed (YouTube or Vimeo)
-                  </label>
-                  <input
-                    type="url"
-                    value={block.url || ''}
-                    onChange={(e) => updateBlock(index, { url: e.target.value })}
-                    placeholder="https://www.youtube.com/watch?v=... or https://vimeo.com/..."
-                    className="w-full bg-[#141414] border border-white/[0.08] rounded px-3 py-2 text-xs text-[#EEE9DC] font-mono focus:outline-none"
-                  />
-                </div>
-              )}
-
-              {/* 10. Divider Block */}
-              {block.type === 'divider' && (
-                <div className="my-12 py-2 flex items-center justify-center gap-2">
-                  <span className="h-px flex-1 bg-white/[0.08]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A]/60" />
-                  <span className="h-px flex-1 bg-white/[0.08]" />
-                </div>
-              )}
-
-              {/* Floating Slash Command Menu */}
-              {slashMenu && slashMenu.blockIndex === index && (
-                <div className="absolute left-0 top-full mt-2 z-50 w-72 rounded-md bg-[#101010] border border-white/[0.1] shadow-2xl overflow-hidden py-1 max-h-80 overflow-y-auto">
-                  <div className="px-3 py-1.5 border-b border-white/[0.06] text-[10px] font-mono uppercase tracking-wider text-[#AAA394]/60">
-                    INSERT BLOCK
-                  </div>
-                  {BLOCK_TYPES.filter((b) => {
-                    if (!slashMenu.filter) return true;
-                    const q = slashMenu.filter.toLowerCase();
-                    return b.label.toLowerCase().includes(q) || b.keywords.some((k) => k.includes(q));
-                  }).map((cmd, cmdIdx) => (
-                    <button
-                      key={cmd.label}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        const currentB = blocks[index];
-                        if (
-                          currentB &&
-                          currentB.type === 'paragraph' &&
-                          (!currentB.content.trim() || currentB.content === '/')
-                        ) {
-                          transformBlock(index, cmd.type, { level: cmd.level });
-                        } else {
-                          insertBlockAfter(index, cmd.type, { level: cmd.level });
-                        }
-                        setSlashMenu(null);
-                      }}
-                      className={`w-full text-left px-3 py-2 flex items-center gap-3 transition-colors ${
-                        slashMenu.selectedIndex === cmdIdx
-                          ? 'bg-[#181818] text-[#EEE9DC]'
-                          : 'text-[#AAA394] hover:bg-[#141414] hover:text-[#EEE9DC]'
-                      }`}
-                    >
-                      <span className="font-mono text-xs text-[#C8A15A] w-5 text-center flex-shrink-0">
-                        {cmd.icon}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-mono font-medium">{cmd.label}</div>
-                        <div className="text-[10px] text-[#AAA394]/60 truncate font-mono">
-                          {cmd.desc}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+        {/* Document CSS Styles for Continuous Canvas */}
+        <style>{`
+          .editorial-canvas-body {
+            font-size: 19px;
+            line-height: 1.8;
+            color: #EEE9DC;
+          }
+          .editorial-canvas-body:empty:before {
+            content: attr(data-placeholder);
+            color: rgba(170, 163, 148, 0.3);
+            pointer-events: none;
+          }
+          .editorial-canvas-body p {
+            margin-bottom: 1.5rem;
+            line-height: 1.8;
+          }
+          .editorial-canvas-body h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #EEE9DC;
+            line-height: 1.2;
+            margin-top: 2.5rem;
+            margin-bottom: 1rem;
+            letter-spacing: -0.02em;
+          }
+          .editorial-canvas-body h2 {
+            font-size: 1.85rem;
+            font-weight: 600;
+            color: #EEE9DC;
+            line-height: 1.3;
+            margin-top: 2rem;
+            margin-bottom: 0.85rem;
+            letter-spacing: -0.01em;
+          }
+          .editorial-canvas-body h3 {
+            font-size: 1.4rem;
+            font-weight: 600;
+            color: #EEE9DC;
+            line-height: 1.4;
+            margin-top: 1.75rem;
+            margin-bottom: 0.75rem;
+          }
+          .editorial-canvas-body blockquote {
+            border-left: 2px solid #C8A15A;
+            padding-left: 1.5rem;
+            margin: 2rem 0;
+            font-style: italic;
+            font-family: serif;
+            font-size: 1.35rem;
+            color: #EEE9DC;
+          }
+          .editorial-canvas-body ul {
+            list-style-type: disc;
+            margin: 1.25rem 0;
+            padding-left: 1.75rem;
+          }
+          .editorial-canvas-body ol {
+            list-style-type: decimal;
+            margin: 1.25rem 0;
+            padding-left: 1.75rem;
+          }
+          .editorial-canvas-body li {
+            margin-bottom: 0.5rem;
+            line-height: 1.7;
+            color: #C8BFAE;
+          }
+          .editorial-canvas-body hr {
+            border: none;
+            height: 1px;
+            background: rgba(255, 255, 255, 0.08);
+            margin: 3rem 0;
+          }
+          .editorial-canvas-body a {
+            color: #C8A15A;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+          }
+          .editorial-canvas-body img {
+            border-radius: 4px;
+            max-width: 100%;
+            height: auto;
+            margin: 1.5rem 0;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+          }
+          .editorial-canvas-body strong {
+            color: #EEE9DC;
+            font-weight: 700;
+          }
+          .editorial-canvas-body em {
+            font-style: italic;
+          }
+          .editorial-canvas-body u {
+            text-decoration: underline;
+          }
+          .editorial-canvas-body s {
+            text-decoration: line-through;
+          }
+        `}</style>
       </main>
 
       {/* Story Settings Slide-Over Drawer */}
