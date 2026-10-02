@@ -16,21 +16,22 @@ import {
   blocksToHtml,
   JOURNAL_CATEGORIES,
 } from '../../lib/blog/normalize';
+import { processClipboardData } from '../../lib/blog/clipboardParser';
 
-// Available block definitions for slash commands & block menu
+// Internal block types supported
 const BLOCK_TYPES = [
-  { type: 'paragraph', label: 'Text', desc: 'Plain editorial prose', icon: '¶', keywords: ['text', 'paragraph', 'p'] },
-  { type: 'heading', level: 1, label: 'Heading 1', desc: 'Primary section heading (56px)', icon: 'H1', keywords: ['heading1', 'h1', 'title'] },
-  { type: 'heading', level: 2, label: 'Heading 2', desc: 'Secondary section heading (38px)', icon: 'H2', keywords: ['heading2', 'h2', 'sub'] },
-  { type: 'heading', level: 3, label: 'Heading 3', desc: 'Subsection heading (28px)', icon: 'H3', keywords: ['heading3', 'h3'] },
-  { type: 'quote', label: 'Quote', desc: 'Editorial pull quote with gold accent', icon: '“', keywords: ['quote', 'pullquote', 'citation'] },
-  { type: 'image', label: 'Image', desc: 'Upload photo via ImageKit', icon: '🖼', keywords: ['image', 'photo', 'picture', 'upload'] },
-  { type: 'bullet_list', label: 'Bullet List', desc: 'Unordered bullet items', icon: '•', keywords: ['bullet', 'list', 'ul'] },
-  { type: 'numbered_list', label: 'Numbered List', desc: 'Sequential numbered items', icon: '1.', keywords: ['numbered', 'list', 'ol'] },
-  { type: 'callout', label: 'Callout', desc: 'Editorial highlight section', icon: '✦', keywords: ['callout', 'box', 'highlight', 'note'] },
-  { type: 'code', label: 'Code Block', desc: 'Code snippet with syntax frame', icon: '<>', keywords: ['code', 'pre', 'snippet'] },
-  { type: 'video', label: 'Video Embed', desc: 'YouTube or Vimeo video', icon: '▶', keywords: ['video', 'youtube', 'vimeo'] },
-  { type: 'divider', label: 'Divider', desc: 'Subtle editorial section break', icon: '—', keywords: ['divider', 'hr', 'line', 'break'] },
+  { type: 'paragraph', label: 'Text', desc: 'Editorial paragraph', icon: '¶', keywords: ['text', 'paragraph', 'p'] },
+  { type: 'heading', level: 1, label: 'Heading 1', desc: 'Large section heading', icon: 'H1', keywords: ['heading1', 'h1', 'title'] },
+  { type: 'heading', level: 2, label: 'Heading 2', desc: 'Medium section heading', icon: 'H2', keywords: ['heading2', 'h2', 'sub'] },
+  { type: 'heading', level: 3, label: 'Heading 3', desc: 'Small subsection heading', icon: 'H3', keywords: ['heading3', 'h3'] },
+  { type: 'quote', label: 'Quote', desc: 'Editorial pull quote', icon: '“', keywords: ['quote', 'pullquote'] },
+  { type: 'image', label: 'Image', desc: 'Upload image via ImageKit', icon: '🖼', keywords: ['image', 'photo', 'picture'] },
+  { type: 'bullet_list', label: 'Bullet List', desc: 'Unordered list', icon: '•', keywords: ['bullet', 'list', 'ul'] },
+  { type: 'numbered_list', label: 'Numbered List', desc: 'Numbered sequence', icon: '1.', keywords: ['numbered', 'list', 'ol'] },
+  { type: 'callout', label: 'Callout', desc: 'Editorial highlight box', icon: '✦', keywords: ['callout', 'box', 'note'] },
+  { type: 'code', label: 'Code Block', desc: 'Syntax formatted code snippet', icon: '<>', keywords: ['code', 'pre'] },
+  { type: 'video', label: 'Video Embed', desc: 'YouTube or Vimeo embed', icon: '▶', keywords: ['video', 'youtube'] },
+  { type: 'divider', label: 'Divider', desc: 'Subtle section divider', icon: '—', keywords: ['divider', 'hr', 'line'] },
 ];
 
 export default function StudioEditor() {
@@ -38,7 +39,7 @@ export default function StudioEditor() {
   const navigate = useNavigate();
   const isEditing = Boolean(id);
 
-  // Core Article State
+  // Article State
   const [currentId, setCurrentId] = useState(id || null);
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -49,7 +50,7 @@ export default function StudioEditor() {
   const [status, setStatus] = useState('draft'); // 'draft' | 'published' | 'hidden'
   const [blocks, setBlocks] = useState([createEmptyBlock('paragraph')]);
 
-  // UI & Lifecycle States
+  // UI State
   const [loading, setLoading] = useState(isEditing);
   const [savingState, setSavingState] = useState('saved'); // 'saved' | 'saving' | 'unsaved' | 'failed'
   const [lastSaved, setLastSaved] = useState(null);
@@ -59,17 +60,15 @@ export default function StudioEditor() {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
 
-  // Slash Command State
-  const [slashMenu, setSlashMenu] = useState(null); // { blockIndex, filter, selectedIndex, coords: { top, left } }
+  // Floating Slash Command Menu
+  const [slashMenu, setSlashMenu] = useState(null); // { blockIndex, filter, selectedIndex }
 
-  // Block Hover Controls State
+  // Hover & Selection Controls
   const [hoveredBlockIndex, setHoveredBlockIndex] = useState(null);
   const [activeMenuBlockIndex, setActiveMenuBlockIndex] = useState(null);
-
-  // Inline Formatting Toolbar
   const [inlineToolbar, setInlineToolbar] = useState(null); // { top, left, blockIndex }
 
-  // Refs for Concurrency & Focus
+  // Refs
   const isDirty = useRef(false);
   const saveSeq = useRef(0);
   const autoSaveTimer = useRef(null);
@@ -78,6 +77,7 @@ export default function StudioEditor() {
   const subtitleRef = useRef(null);
   const coverInputRef = useRef(null);
   const categoryMenuRef = useRef(null);
+  const canvasRef = useRef(null);
 
   const toast = useCallback((msg) => {
     setToastMessage(msg);
@@ -86,7 +86,14 @@ export default function StudioEditor() {
 
   const readingTime = calculateReadingTime(blocks, title, subtitle);
 
-  // Unsaved changes browser guard
+  // Auto-resize textareas dynamically
+  const autoResize = (el) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  };
+
+  // Browser guard for unsaved changes
   useEffect(() => {
     const handleBeforeUnload = (e) => {
       if (isDirty.current) {
@@ -98,7 +105,7 @@ export default function StudioEditor() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
-  // Close category popover on click outside
+  // Category menu click outside listener
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target)) {
@@ -111,13 +118,6 @@ export default function StudioEditor() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [activeMenuBlockIndex]);
-
-  // Auto-resize textareas dynamically
-  const autoResizeTextarea = (el) => {
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  };
 
   // Load existing article
   useEffect(() => {
@@ -156,26 +156,25 @@ export default function StudioEditor() {
       .finally(() => setLoading(false));
   }, [id, isEditing, navigate, toast]);
 
-  // Adjust title & subtitle textarea heights on load / edit
+  // Sync title & subtitle heights
   useEffect(() => {
-    if (titleRef.current) autoResizeTextarea(titleRef.current);
-    if (subtitleRef.current) autoResizeTextarea(subtitleRef.current);
+    if (titleRef.current) autoResize(titleRef.current);
+    if (subtitleRef.current) autoResize(subtitleRef.current);
   }, [title, subtitle]);
 
-  // Construct complete article payload
+  // Construct complete article payload for save
   const buildPayload = useCallback((overrideStatus = null) => {
     const canonicalStatus = overrideStatus || status;
     const finalSlug = slug.trim() || slugify(title.trim() || 'untitled-story');
-    const parsedTags = tags
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
+    const parsedTags = typeof tags === 'string'
+      ? tags.split(',').map((t) => t.trim()).filter(Boolean)
+      : (Array.isArray(tags) ? tags : []);
 
     return {
       title: title.trim() || 'Untitled Story',
       subtitle: subtitle.trim(),
       excerpt: subtitle.trim(),
-      category: category.toUpperCase(),
+      category: (category || 'INNOVATION').toUpperCase(),
       slug: finalSlug,
       coverImage,
       tags: parsedTags,
@@ -187,7 +186,7 @@ export default function StudioEditor() {
     };
   }, [status, slug, title, subtitle, category, coverImage, tags, blocks, readingTime]);
 
-  // Master Save Function with concurrency & race-condition protection
+  // Master Save Function
   const performSave = useCallback(
     async ({ overrideStatus = null, silent = false } = {}) => {
       const thisSeq = ++saveSeq.current;
@@ -234,7 +233,7 @@ export default function StudioEditor() {
     [buildPayload, currentId, toast]
   );
 
-  // Debounced Autosave (1200ms)
+  // Debounced Autosave (1000ms)
   const markDirty = useCallback(() => {
     isDirty.current = true;
     setSavingState('unsaved');
@@ -244,7 +243,7 @@ export default function StudioEditor() {
       if (isDirty.current) {
         performSave({ silent: true });
       }
-    }, 1200);
+    }, 1000);
   }, [performSave]);
 
   useEffect(() => {
@@ -253,7 +252,7 @@ export default function StudioEditor() {
     };
   }, []);
 
-  // Publish with comprehensive validation
+  // Publish Story
   const handlePublish = async () => {
     if (!title.trim()) {
       toast('Story must have a title before publishing.');
@@ -283,7 +282,7 @@ export default function StudioEditor() {
       toast('Published! Opening story preview…');
       setTimeout(() => {
         navigate(`/studio/preview/${currentId}`);
-      }, 700);
+      }, 600);
     }
   };
 
@@ -318,7 +317,6 @@ export default function StudioEditor() {
     }
   };
 
-  // Remove Cover Image with unreferenced cleanup
   const handleRemoveCover = async () => {
     if (coverImage?.fileId) {
       deleteImage(coverImage.fileId).catch(() => {});
@@ -328,7 +326,7 @@ export default function StudioEditor() {
     toast('Cover image removed.');
   };
 
-  // Block Manipulation Helpers
+  // Block Manipulation
   const updateBlock = (index, updates) => {
     setBlocks((prev) => {
       const next = [...prev];
@@ -352,11 +350,10 @@ export default function StudioEditor() {
     });
     markDirty();
 
-    // Focus previous block
     const prevIndex = Math.max(0, index - 1);
     setTimeout(() => {
       blockRefs.current[prevIndex]?.focus();
-    }, 50);
+    }, 40);
   };
 
   const moveBlock = (index, direction) => {
@@ -376,7 +373,7 @@ export default function StudioEditor() {
   const duplicateBlock = (index) => {
     const clone = {
       ...blocks[index],
-      id: 'b_' + Math.random().toString(36).substring(2, 9),
+      id: 'b_' + Math.random().toString(36).substring(2, 9) + Date.now().toString(36),
     };
     setBlocks((prev) => {
       const next = [...prev];
@@ -399,10 +396,9 @@ export default function StudioEditor() {
 
     setTimeout(() => {
       blockRefs.current[index + 1]?.focus();
-    }, 50);
+    }, 40);
   }, [markDirty]);
 
-  // Transform block to another type
   const transformBlock = useCallback((index, type, props = {}) => {
     setBlocks((prev) => {
       const existing = prev[index] || {};
@@ -420,8 +416,131 @@ export default function StudioEditor() {
 
     setTimeout(() => {
       blockRefs.current[index]?.focus();
-    }, 50);
+    }, 40);
   }, [markDirty]);
+
+  // Master Rich Clipboard Handling (Google Docs, Word, Notion, Canva, Web)
+  const handlePaste = useCallback((e, blockIndex = null) => {
+    const clipboardData = e.clipboardData;
+    if (!clipboardData) return;
+
+    const parsedBlocks = processClipboardData(clipboardData);
+    if (!parsedBlocks || parsedBlocks.length === 0) return;
+
+    const isMultiBlock =
+      parsedBlocks.length > 1 ||
+      parsedBlocks[0].type !== 'paragraph' ||
+      (parsedBlocks[0].content && parsedBlocks[0].content.includes('<br'));
+
+    // SCENARIO 1: Brand new empty story (Paste a complete article)
+    const isDocumentEmpty =
+      !title.trim() &&
+      (blocks.length <= 1 && (!blocks[0]?.content || !blocks[0].content.trim()));
+
+    if (isDocumentEmpty && isMultiBlock) {
+      e.preventDefault();
+
+      // 1st item becomes Title
+      const firstItem = parsedBlocks[0];
+      const extractedTitle = (firstItem.content || '').replace(/<[^>]+>/g, '').trim();
+
+      // 2nd item becomes Subtitle if short (< 150 chars) and not a heading
+      let extractedSubtitle = '';
+      let bodyStartIndex = 1;
+
+      if (
+        parsedBlocks.length > 1 &&
+        parsedBlocks[1].type === 'paragraph' &&
+        parsedBlocks[1].content.replace(/<[^>]+>/g, '').length < 150
+      ) {
+        extractedSubtitle = parsedBlocks[1].content.replace(/<[^>]+>/g, '').trim();
+        bodyStartIndex = 2;
+      }
+
+      const remainingBlocks = parsedBlocks.slice(bodyStartIndex);
+      const finalBlocks =
+        remainingBlocks.length > 0 ? remainingBlocks : [createEmptyBlock('paragraph')];
+
+      setTitle(extractedTitle);
+      setSubtitle(extractedSubtitle);
+      setBlocks(finalBlocks);
+      markDirty();
+      toast(`Imported story with ${finalBlocks.length} sections preserved.`);
+      return;
+    }
+
+    // SCENARIO 2: Multi-block pasted into an existing block
+    if (isMultiBlock && blockIndex !== null) {
+      e.preventDefault();
+
+      setBlocks((prev) => {
+        const next = [...prev];
+        const currentBlock = next[blockIndex];
+
+        // If current block is empty, replace it; otherwise insert after
+        if (
+          currentBlock &&
+          currentBlock.type === 'paragraph' &&
+          (!currentBlock.content || !currentBlock.content.trim())
+        ) {
+          next.splice(blockIndex, 1, ...parsedBlocks);
+        } else {
+          next.splice(blockIndex + 1, 0, ...parsedBlocks);
+        }
+        return next;
+      });
+
+      markDirty();
+      toast(`Inserted ${parsedBlocks.length} blocks.`);
+
+      const targetFocus = Math.min(
+        blocks.length + parsedBlocks.length - 1,
+        blockIndex + parsedBlocks.length
+      );
+      setTimeout(() => {
+        blockRefs.current[targetFocus]?.focus();
+      }, 50);
+      return;
+    }
+
+    // SCENARIO 3: Single paragraph or inline snippet -> let native contenteditable handle with formatting
+  }, [title, blocks, markDirty, toast]);
+
+  // Paste handler specifically for Title field
+  const handleTitlePaste = (e) => {
+    const clipboardData = e.clipboardData;
+    if (!clipboardData) return;
+
+    const parsedBlocks = processClipboardData(clipboardData);
+    if (!parsedBlocks || parsedBlocks.length <= 1) return; // Allow normal title paste
+
+    // Multi-block article pasted into Title field: distribute cleanly
+    e.preventDefault();
+    const firstItem = parsedBlocks[0];
+    const newTitle = (firstItem.content || '').replace(/<[^>]+>/g, '').trim();
+
+    let newSubtitle = '';
+    let bodyStartIndex = 1;
+
+    if (
+      parsedBlocks.length > 1 &&
+      parsedBlocks[1].type === 'paragraph' &&
+      parsedBlocks[1].content.replace(/<[^>]+>/g, '').length < 150
+    ) {
+      newSubtitle = parsedBlocks[1].content.replace(/<[^>]+>/g, '').trim();
+      bodyStartIndex = 2;
+    }
+
+    const remainingBlocks = parsedBlocks.slice(bodyStartIndex);
+    const finalBlocks =
+      remainingBlocks.length > 0 ? remainingBlocks : [createEmptyBlock('paragraph')];
+
+    setTitle(newTitle);
+    if (newSubtitle) setSubtitle(newSubtitle);
+    setBlocks(finalBlocks);
+    markDirty();
+    toast(`Story structured automatically.`);
+  };
 
   // Keyboard navigation & markdown shortcuts within blocks
   const handleBlockKeyDown = (e, index) => {
@@ -472,13 +591,10 @@ export default function StudioEditor() {
 
     // Slash command trigger
     if (e.key === '/' && (!text.trim() || text.endsWith(' '))) {
-      const el = blockRefs.current[index];
-      const rect = el?.getBoundingClientRect();
       setSlashMenu({
         blockIndex: index,
         filter: '',
         selectedIndex: 0,
-        coords: rect ? { top: rect.bottom + window.scrollY, left: rect.left } : null,
       });
       return;
     }
@@ -493,42 +609,47 @@ export default function StudioEditor() {
     }
 
     // Backspace on empty block: remove and focus previous
-    if (e.key === 'Backspace' && !text.trim() && blocks.length > 1) {
+    if (e.key === 'Backspace' && (!text || !text.trim() || text === '<br>') && blocks.length > 1) {
       e.preventDefault();
       removeBlock(index);
       return;
     }
 
-    // Arrow Up at start of textarea: focus previous block
-    if (e.key === 'ArrowUp' && e.target.selectionStart === 0 && index > 0) {
-      e.preventDefault();
-      blockRefs.current[index - 1]?.focus();
-      return;
+    // Arrow Up at start of block: focus previous block
+    if (e.key === 'ArrowUp') {
+      const isStart = e.target.selectionStart === 0 || window.getSelection()?.anchorOffset === 0;
+      if (isStart) {
+        if (index > 0) {
+          e.preventDefault();
+          blockRefs.current[index - 1]?.focus();
+        } else {
+          subtitleRef.current?.focus();
+        }
+        return;
+      }
     }
 
-    // Arrow Down at end of textarea: focus next block
-    if (
-      e.key === 'ArrowDown' &&
-      e.target.selectionEnd === text.length &&
-      index < blocks.length - 1
-    ) {
-      e.preventDefault();
-      blockRefs.current[index + 1]?.focus();
-      return;
+    // Arrow Down at end of block: focus next block
+    if (e.key === 'ArrowDown') {
+      const isEnd =
+        e.target.selectionEnd === text.length ||
+        window.getSelection()?.anchorOffset >= (e.target.innerText?.length || 0);
+      if (isEnd && index < blocks.length - 1) {
+        e.preventDefault();
+        blockRefs.current[index + 1]?.focus();
+        return;
+      }
     }
   };
 
-  // Slash Command Menu Keyboard Handler
+  // Slash Command Menu Keyboard Navigation
   useEffect(() => {
     if (!slashMenu) return;
 
     const filtered = BLOCK_TYPES.filter((b) => {
       if (!slashMenu.filter) return true;
       const q = slashMenu.filter.toLowerCase();
-      return (
-        b.label.toLowerCase().includes(q) ||
-        b.keywords.some((k) => k.includes(q))
-      );
+      return b.label.toLowerCase().includes(q) || b.keywords.some((k) => k.includes(q));
     });
 
     const handleKeyDown = (e) => {
@@ -544,8 +665,7 @@ export default function StudioEditor() {
         e.preventDefault();
         setSlashMenu((prev) => ({
           ...prev,
-          selectedIndex:
-            (prev.selectedIndex - 1 + filtered.length) % Math.max(1, filtered.length),
+          selectedIndex: (prev.selectedIndex - 1 + filtered.length) % Math.max(1, filtered.length),
         }));
       } else if (e.key === 'Enter') {
         e.preventDefault();
@@ -553,7 +673,11 @@ export default function StudioEditor() {
         if (selected) {
           const idx = slashMenu.blockIndex;
           const currentB = blocks[idx];
-          if (currentB && currentB.type === 'paragraph' && (!currentB.content.trim() || currentB.content === '/')) {
+          if (
+            currentB &&
+            currentB.type === 'paragraph' &&
+            (!currentB.content.trim() || currentB.content === '/')
+          ) {
             transformBlock(idx, selected.type, { level: selected.level });
           } else {
             insertBlockAfter(idx, selected.type, { level: selected.level });
@@ -567,25 +691,41 @@ export default function StudioEditor() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [slashMenu, blocks, insertBlockAfter, transformBlock]);
 
-  // Text selection listener for minimal inline formatting toolbar
-  const handleBlockSelect = (index) => {
+  // Floating Selection Formatting Toolbar
+  const handleSelectionCheck = useCallback((blockIndex) => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || !selection.toString().trim()) {
       setInlineToolbar(null);
       return;
     }
-    const range = selection.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
-    setInlineToolbar({
-      top: rect.top + window.scrollY - 44,
-      left: rect.left + rect.width / 2,
-      blockIndex: index,
-    });
-  };
+    try {
+      const range = selection.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      setInlineToolbar({
+        top: rect.top - 46,
+        left: rect.left + rect.width / 2,
+        blockIndex,
+      });
+    } catch {
+      setInlineToolbar(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleDocumentSelection = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.toString().trim()) {
+        setInlineToolbar(null);
+      }
+    };
+    document.addEventListener('selectionchange', handleDocumentSelection);
+    return () => document.removeEventListener('selectionchange', handleDocumentSelection);
+  }, []);
 
   const applyInlineFormat = (type) => {
     if (type === 'bold') document.execCommand('bold');
     if (type === 'italic') document.execCommand('italic');
+    if (type === 'underline') document.execCommand('underline');
     if (type === 'code') {
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed) {
@@ -598,6 +738,33 @@ export default function StudioEditor() {
     }
     setInlineToolbar(null);
     markDirty();
+  };
+
+  // Image replacement helper for body image block
+  const handleReplaceBlockImage = (index) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const oldFileId = blocks[index]?.fileId;
+          const res = await uploadImage(ev.target.result, file.name);
+          if (res?.url) {
+            updateBlock(index, { url: res.url, fileId: res.fileId });
+            if (oldFileId) deleteImage(oldFileId).catch(() => {});
+            toast('Image replaced.');
+          }
+        } catch (err) {
+          toast(err.message || 'Image replacement failed.');
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
   };
 
   if (loading) {
@@ -624,7 +791,7 @@ export default function StudioEditor() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed top-20 left-1/2 -translate-x-1/2 z-[600] px-4 py-2 bg-[#141414] border border-white/[0.1] text-xs font-mono tracking-wider text-[#EEE9DC] rounded shadow-2xl flex items-center gap-2"
+            className="fixed top-18 left-1/2 -translate-x-1/2 z-[600] px-4 py-2 bg-[#141414] border border-white/[0.1] text-xs font-mono tracking-wider text-[#EEE9DC] rounded shadow-2xl flex items-center gap-2"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A]" />
             {toastMessage}
@@ -632,7 +799,7 @@ export default function StudioEditor() {
         )}
       </AnimatePresence>
 
-      {/* Unsaved Changes Warning Modal */}
+      {/* Unsaved Changes Confirmation Modal */}
       <AnimatePresence>
         {showLeaveModal && (
           <motion.div
@@ -651,7 +818,7 @@ export default function StudioEditor() {
                 Unsaved Changes
               </h3>
               <p className="text-xs text-[#AAA394] leading-relaxed mb-6 font-mono">
-                You have unsaved edits in this story. Leaving now will discard unsaved state.
+                You have unsaved edits. Leaving now will discard unsaved state.
               </p>
               <div className="flex gap-3 justify-end">
                 <button
@@ -683,11 +850,12 @@ export default function StudioEditor() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 8 }}
             style={{
+              position: 'fixed',
               top: `${inlineToolbar.top}px`,
               left: `${inlineToolbar.left}px`,
               transform: 'translateX(-50%)',
             }}
-            className="fixed z-[550] bg-[#141414] border border-white/[0.12] rounded-md px-1.5 py-1 flex items-center gap-1 shadow-2xl"
+            className="z-[550] bg-[#141414] border border-white/[0.12] rounded-md px-1.5 py-1 flex items-center gap-1 shadow-2xl"
           >
             <button
               type="button"
@@ -713,6 +881,16 @@ export default function StudioEditor() {
               type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
+                applyInlineFormat('underline');
+              }}
+              className="px-2 py-1 rounded text-xs underline text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
+            >
+              U
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
                 applyInlineFormat('link');
               }}
               className="px-2 py-1 rounded text-xs text-[#AAA394] hover:text-[#EEE9DC] hover:bg-white/[0.08] transition-colors font-mono"
@@ -733,9 +911,9 @@ export default function StudioEditor() {
         )}
       </AnimatePresence>
 
-      {/* Fixed Editorial Top Bar (64-72px) */}
-      <header className="sticky top-0 z-[200] h-16 bg-[#080808]/95 backdrop-blur-md border-b border-white/[0.08] px-4 sm:px-8 flex items-center justify-between">
-        {/* Left: Back Link */}
+      {/* Minimal Sticky Top Bar */}
+      <header className="sticky top-0 z-[200] h-14 sm:h-16 bg-[#080808]/95 backdrop-blur-md border-b border-white/[0.08] px-4 sm:px-8 flex items-center justify-between">
+        {/* Left: Back to Journal */}
         <div className="flex items-center gap-4 min-w-0">
           <button
             type="button"
@@ -753,22 +931,8 @@ export default function StudioEditor() {
           </button>
         </div>
 
-        {/* Center: Live Save Status */}
+        {/* Center: Live Autosave Status */}
         <div className="flex items-center gap-2 text-xs font-mono tracking-wider">
-          <span
-            className={`px-2 py-0.5 rounded text-[10px] uppercase font-mono tracking-widest ${
-              status === 'published'
-                ? 'bg-emerald-950/60 border border-emerald-800/40 text-emerald-300'
-                : status === 'hidden'
-                ? 'bg-amber-950/60 border border-amber-800/40 text-amber-300'
-                : 'bg-white/[0.05] border border-white/[0.08] text-[#AAA394]'
-            }`}
-          >
-            {status}
-          </span>
-
-          <span className="text-[#AAA394]/30">·</span>
-
           {savingState === 'saving' && (
             <span className="text-[#C8A15A] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#C8A15A] animate-pulse" />
@@ -776,8 +940,8 @@ export default function StudioEditor() {
             </span>
           )}
           {savingState === 'saved' && (
-            <span className="text-[#AAA394]/60 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/60" />
+            <span className="text-[#AAA394]/70 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/70" />
               SAVED {lastSaved ? `· ${lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
             </span>
           )}
@@ -798,12 +962,13 @@ export default function StudioEditor() {
           )}
         </div>
 
-        {/* Right: Actions */}
-        <div className="flex items-center gap-3 flex-shrink-0">
-          {/* Settings Drawer Button */}
+        {/* Right: Actions (Preview, Save, Publish, Settings) */}
+        <div className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0">
+          {/* Settings Trigger */}
           <button
             onClick={() => setShowSettings(!showSettings)}
-            className={`px-3 py-1.5 rounded text-xs font-mono tracking-wider transition-colors border ${
+            title="Article Settings"
+            className={`px-2.5 py-1.5 rounded text-xs font-mono tracking-wider transition-colors border ${
               showSettings
                 ? 'bg-white/[0.1] text-[#EEE9DC] border-white/20'
                 : 'text-[#AAA394] hover:text-[#EEE9DC] border-transparent hover:border-white/[0.08]'
@@ -812,13 +977,13 @@ export default function StudioEditor() {
             SETTINGS
           </button>
 
-          {/* Preview Button */}
+          {/* Preview */}
           {currentId && (
             <Link
               to={`/studio/preview/${currentId}`}
               target="_blank"
               rel="noreferrer"
-              className="px-3.5 py-1.5 rounded border border-white/[0.08] hover:border-white/20 text-xs font-mono tracking-wider text-[#AAA394] hover:text-[#EEE9DC] transition-colors hidden sm:inline-flex items-center gap-1 uppercase"
+              className="px-3 py-1.5 rounded border border-white/[0.08] hover:border-white/20 text-xs font-mono tracking-wider text-[#AAA394] hover:text-[#EEE9DC] transition-colors hidden sm:inline-flex items-center gap-1 uppercase"
             >
               PREVIEW ↗
             </Link>
@@ -829,10 +994,10 @@ export default function StudioEditor() {
             onClick={() => performSave({ overrideStatus: 'draft', silent: false })}
             className="px-3.5 py-1.5 rounded border border-white/[0.1] hover:border-white/20 text-xs font-mono tracking-wider text-[#EEE9DC] bg-[#141414] hover:bg-[#181818] transition-colors uppercase"
           >
-            SAVE DRAFT
+            SAVE
           </button>
 
-          {/* Publish Button */}
+          {/* Publish */}
           <button
             onClick={handlePublish}
             className="px-4 py-1.5 rounded bg-[#C8A15A] hover:bg-[#D4AF37] text-[#080808] text-xs font-mono tracking-wider uppercase font-semibold transition-colors"
@@ -842,10 +1007,10 @@ export default function StudioEditor() {
         </div>
       </header>
 
-      {/* Writing Canvas (Strict 680px – 760px Centered) */}
-      <main className="max-w-[740px] mx-auto px-6 pt-10 pb-36">
+      {/* Writing Canvas (Centered ~700–740px Continuous Column) */}
+      <main ref={canvasRef} className="max-w-[740px] mx-auto px-6 pt-10 pb-36">
         {/* Cover Image Section */}
-        <div className="mb-12">
+        <div className="mb-10">
           {coverUrl ? (
             <div className="relative group rounded-sm overflow-hidden border border-white/[0.08] bg-[#101010]">
               <img
@@ -853,11 +1018,11 @@ export default function StudioEditor() {
                 alt={coverImage?.alt || 'Story Cover'}
                 className="w-full h-auto object-cover max-h-[460px]"
               />
-              <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2 bg-[#080808]/80 backdrop-blur-sm p-1.5 rounded border border-white/[0.1]">
+              <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2 bg-[#080808]/85 backdrop-blur-sm px-2.5 py-1 rounded border border-white/[0.1]">
                 <button
                   type="button"
                   onClick={() => coverInputRef.current?.click()}
-                  className="px-2.5 py-1 rounded text-[11px] font-mono uppercase tracking-wider text-[#EEE9DC] hover:text-[#C8A15A] transition-colors"
+                  className="text-[11px] font-mono uppercase tracking-wider text-[#EEE9DC] hover:text-[#C8A15A] transition-colors"
                 >
                   Replace
                 </button>
@@ -865,14 +1030,14 @@ export default function StudioEditor() {
                 <button
                   type="button"
                   onClick={handleRemoveCover}
-                  className="px-2.5 py-1 rounded text-[11px] font-mono uppercase tracking-wider text-red-400 hover:text-red-300 transition-colors"
+                  className="text-[11px] font-mono uppercase tracking-wider text-red-400 hover:text-red-300 transition-colors"
                 >
                   Remove
                 </button>
               </div>
             </div>
           ) : (
-            <div className="pt-4">
+            <div className="py-1">
               <input
                 ref={coverInputRef}
                 type="file"
@@ -887,7 +1052,7 @@ export default function StudioEditor() {
                 type="button"
                 onClick={() => coverInputRef.current?.click()}
                 disabled={uploadingCover}
-                className="text-xs font-mono uppercase tracking-widest text-[#AAA394] hover:text-[#C8A15A] transition-colors flex items-center gap-2 py-2"
+                className="text-xs font-mono uppercase tracking-widest text-[#AAA394]/60 hover:text-[#C8A15A] transition-colors flex items-center gap-2 py-1"
               >
                 <span>+</span>
                 <span>{uploadingCover ? 'UPLOADING TO IMAGEKIT…' : 'ADD COVER IMAGE'}</span>
@@ -896,41 +1061,56 @@ export default function StudioEditor() {
           )}
         </div>
 
-        {/* Editorial Article Header */}
-        <header className="mb-10">
-          {/* Large Editorial Title (64-80px desktop, no border, no chrome) */}
+        {/* Editorial Article Header (Title, Subtitle, Category, Reading Time) */}
+        <header className="mb-8">
+          {/* Large Title: zero-border, continuous feeling */}
           <textarea
             ref={titleRef}
             rows={1}
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
-              autoResizeTextarea(e.target);
+              autoResize(e.target);
               markDirty();
             }}
+            onPaste={handleTitlePaste}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                subtitleRef.current?.focus();
+              }
+            }}
             placeholder="Story title..."
-            className="w-full bg-transparent resize-none overflow-hidden text-4xl sm:text-5xl md:text-[64px] font-bold tracking-tight text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-[1.1] border-none p-0 selection:bg-[#C8A15A]/25"
+            className="w-full bg-transparent resize-none overflow-hidden text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-[1.1] border-none p-0 selection:bg-[#C8A15A]/25"
           />
 
-          {/* Subtitle / Excerpt (22-26px desktop, muted ivory, no border) */}
-          <div className="mt-5">
+          {/* Subtitle / Excerpt: muted ivory, continuous */}
+          <div className="mt-4">
             <textarea
               ref={subtitleRef}
               rows={1}
               value={subtitle}
               onChange={(e) => {
                 setSubtitle(e.target.value);
-                autoResizeTextarea(e.target);
+                autoResize(e.target);
                 markDirty();
               }}
-              placeholder="Add an editorial subtitle or excerpt..."
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  blockRefs.current[0]?.focus();
+                } else if (e.key === 'Backspace' && !subtitle) {
+                  e.preventDefault();
+                  titleRef.current?.focus();
+                }
+              }}
+              placeholder="Add an editorial subtitle or summary..."
               className="w-full bg-transparent resize-none overflow-hidden text-xl sm:text-2xl text-[#AAA394] placeholder-[#AAA394]/30 focus:outline-none leading-relaxed border-none p-0 font-light selection:bg-[#C8A15A]/25"
             />
           </div>
 
-          {/* Article Meta: Category Picker + Live Reading Time */}
-          <div className="flex items-center flex-wrap gap-3 text-xs font-mono text-[#AAA394] uppercase tracking-[0.16em] mt-8 relative">
-            {/* Interactive Category Selector */}
+          {/* Category Selector + Computed Reading Time */}
+          <div className="flex items-center flex-wrap gap-3 text-xs font-mono text-[#AAA394] uppercase tracking-[0.16em] mt-6 relative">
             <div className="relative" ref={categoryMenuRef}>
               <button
                 type="button"
@@ -979,49 +1159,32 @@ export default function StudioEditor() {
             <span>{readingTime}</span>
           </div>
 
-          {/* Editorial Hairline Divider */}
-          <div className="mt-8 pt-8 border-b border-white/[0.08]" />
+          {/* Subtle Hairline Divider */}
+          <div className="mt-6 border-b border-white/[0.08]" />
         </header>
 
-        {/* Continuous Article Body (One Document Feel) */}
+        {/* Continuous Writing Canvas (Zero visible block boxes) */}
         <div className="space-y-6 relative">
           {blocks.map((block, index) => (
             <div
               key={block.id}
               onMouseEnter={() => setHoveredBlockIndex(index)}
               onMouseLeave={() => setHoveredBlockIndex(null)}
-              className="relative group/block transition-colors"
+              className="relative group/block"
             >
-              {/* Subtle Between-Blocks Hover Insert Line */}
+              {/* Subtle Gutter Controls (Hidden by default, appears faintly on block hover) */}
               <div
-                onMouseEnter={() => setInsertLineIndex(index)}
-                onMouseLeave={() => setInsertLineIndex(null)}
-                className="absolute -top-3 left-0 right-0 h-6 z-10 flex items-center justify-center cursor-pointer group/line opacity-0 hover:opacity-100 transition-opacity"
-              >
-                <div className="w-full h-px bg-white/[0.08] group-hover/line:bg-[#C8A15A]/40 transition-colors" />
-                <button
-                  type="button"
-                  onClick={() => insertBlockAfter(index - 1, 'paragraph')}
-                  className="absolute px-2 py-0.5 rounded-full bg-[#101010] border border-white/[0.1] text-[10px] font-mono text-[#AAA394] hover:text-[#C8A15A] hover:border-[#C8A15A]/40 transition-colors"
-                  title="Insert block here"
-                >
-                  +
-                </button>
-              </div>
-
-              {/* Left Gutter Contextual Control (Subtle ⋮⋮ & + appearing on hover/focus) */}
-              <div
-                className={`absolute -left-12 top-1.5 transition-opacity flex items-center gap-1 z-30 block-menu-container ${
+                className={`absolute -left-10 top-1.5 transition-opacity flex items-center gap-1 z-30 block-menu-container ${
                   hoveredBlockIndex === index || activeMenuBlockIndex === index
-                    ? 'opacity-100'
+                    ? 'opacity-80'
                     : 'opacity-0'
                 }`}
               >
                 <button
                   type="button"
-                  title="Add block below"
+                  title="Add paragraph below"
                   onClick={() => insertBlockAfter(index, 'paragraph')}
-                  className="w-5 h-5 rounded flex items-center justify-center text-[#AAA394] hover:text-[#EEE9DC] text-xs font-mono transition-colors"
+                  className="w-5 h-5 rounded flex items-center justify-center text-[#AAA394]/60 hover:text-[#EEE9DC] text-xs font-mono transition-colors"
                 >
                   +
                 </button>
@@ -1030,16 +1193,13 @@ export default function StudioEditor() {
                     type="button"
                     title="Block options"
                     onClick={() =>
-                      setActiveMenuBlockIndex(
-                        activeMenuBlockIndex === index ? null : index
-                      )
+                      setActiveMenuBlockIndex(activeMenuBlockIndex === index ? null : index)
                     }
-                    className="w-5 h-5 rounded flex items-center justify-center text-[#AAA394] hover:text-[#EEE9DC] text-xs font-mono transition-colors"
+                    className="w-5 h-5 rounded flex items-center justify-center text-[#AAA394]/60 hover:text-[#EEE9DC] text-xs font-mono transition-colors"
                   >
                     ⋮⋮
                   </button>
 
-                  {/* Contextual Options Popover */}
                   <AnimatePresence>
                     {activeMenuBlockIndex === index && (
                       <motion.div
@@ -1085,8 +1245,6 @@ export default function StudioEditor() {
                 </div>
               </div>
 
-              {/* Seamless Block Editor Rendering */}
-
               {/* 1. Paragraph Block (Continuous editorial text) */}
               {block.type === 'paragraph' && (
                 <div>
@@ -1094,13 +1252,14 @@ export default function StudioEditor() {
                     ref={(el) => (blockRefs.current[index] = el)}
                     rows={1}
                     value={block.content || ''}
-                    onSelect={() => handleBlockSelect(index)}
+                    onSelect={() => handleSelectionCheck(index)}
+                    onPaste={(e) => handlePaste(e, index)}
                     onChange={(e) => {
                       updateBlock(index, { content: e.target.value });
-                      autoResizeTextarea(e.target);
+                      autoResize(e.target);
                     }}
                     onKeyDown={(e) => handleBlockKeyDown(e, index)}
-                    placeholder={index === 0 ? "Tell your story... Type '/' for commands" : '...'}
+                    placeholder={index === 0 ? "Tell your story... Type '/' for block commands" : '...'}
                     className="w-full bg-transparent resize-none overflow-hidden text-[18px] sm:text-[19px] md:text-[20px] text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none leading-[1.8] font-normal border-none p-0 selection:bg-[#C8A15A]/25"
                   />
                 </div>
@@ -1113,15 +1272,17 @@ export default function StudioEditor() {
                     ref={(el) => (blockRefs.current[index] = el)}
                     type="text"
                     value={block.content || ''}
+                    onSelect={() => handleSelectionCheck(index)}
+                    onPaste={(e) => handlePaste(e, index)}
                     onChange={(e) => updateBlock(index, { content: e.target.value })}
                     onKeyDown={(e) => handleBlockKeyDown(e, index)}
                     placeholder={`Heading ${block.level || 2}...`}
                     className={`w-full bg-transparent text-[#EEE9DC] placeholder-[#AAA394]/30 focus:outline-none font-bold tracking-tight border-none p-0 selection:bg-[#C8A15A]/25 ${
                       block.level === 1
-                        ? 'text-3xl sm:text-4xl md:text-[52px] leading-[1.15]'
+                        ? 'text-3xl sm:text-4xl md:text-[50px] leading-[1.15]'
                         : block.level === 3
-                        ? 'text-xl sm:text-2xl md:text-[28px] leading-snug'
-                        : 'text-2xl sm:text-3xl md:text-[38px] leading-snug'
+                        ? 'text-xl sm:text-2xl md:text-[26px] leading-snug'
+                        : 'text-2xl sm:text-3xl md:text-[36px] leading-snug'
                     }`}
                   />
                 </div>
@@ -1134,9 +1295,11 @@ export default function StudioEditor() {
                     ref={(el) => (blockRefs.current[index] = el)}
                     rows={2}
                     value={block.content || ''}
+                    onSelect={() => handleSelectionCheck(index)}
+                    onPaste={(e) => handlePaste(e, index)}
                     onChange={(e) => {
                       updateBlock(index, { content: e.target.value });
-                      autoResizeTextarea(e.target);
+                      autoResize(e.target);
                     }}
                     onKeyDown={(e) => handleBlockKeyDown(e, index)}
                     placeholder="Enter pull quote..."
@@ -1162,30 +1325,10 @@ export default function StudioEditor() {
                         alt={block.alt || 'Story visual'}
                         className="w-full h-auto object-cover max-h-[640px]"
                       />
-                      <div className="absolute top-3 right-3 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center gap-2 bg-[#080808]/80 backdrop-blur-sm p-1.5 rounded border border-white/[0.1]">
+                      <div className="absolute top-3 right-3 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center gap-2 bg-[#080808]/85 backdrop-blur-sm px-2 py-1 rounded border border-white/[0.1]">
                         <button
                           type="button"
-                          onClick={() => {
-                            const input = document.createElement('input');
-                            input.type = 'file';
-                            input.accept = 'image/*';
-                            input.onchange = async (e) => {
-                              const f = e.target.files?.[0];
-                              if (!f) return;
-                              const reader = new FileReader();
-                              reader.onload = async (ev) => {
-                                const oldId = block.fileId;
-                                const res = await uploadImage(ev.target.result, f.name);
-                                if (res?.url) {
-                                  updateBlock(index, { url: res.url, fileId: res.fileId });
-                                  if (oldId) deleteImage(oldId).catch(() => {});
-                                  toast('Image replaced.');
-                                }
-                              };
-                              reader.readAsDataURL(f);
-                            };
-                            input.click();
-                          }}
+                          onClick={() => handleReplaceBlockImage(index)}
                           className="px-2 py-0.5 text-[10px] font-mono uppercase text-[#EEE9DC] hover:text-[#C8A15A]"
                         >
                           Replace
@@ -1248,7 +1391,7 @@ export default function StudioEditor() {
                         + Upload Image via ImageKit
                       </label>
                       <p className="text-[10px] font-mono text-[#AAA394]/40 mt-1">
-                        Or paste external image URL below
+                        Or enter external image URL below
                       </p>
                       <input
                         type="url"
@@ -1352,7 +1495,7 @@ export default function StudioEditor() {
                     value={block.code || ''}
                     onChange={(e) => {
                       updateBlock(index, { code: e.target.value });
-                      autoResizeTextarea(e.target);
+                      autoResize(e.target);
                     }}
                     placeholder="// paste code here..."
                     className="w-full p-4 bg-transparent font-mono text-xs leading-relaxed text-[#EEE9DC] focus:outline-none resize-none"
@@ -1375,7 +1518,7 @@ export default function StudioEditor() {
                     value={block.content || ''}
                     onChange={(e) => {
                       updateBlock(index, { content: e.target.value });
-                      autoResizeTextarea(e.target);
+                      autoResize(e.target);
                     }}
                     placeholder="Callout content..."
                     className="w-full bg-transparent resize-none text-[16px] text-[#C8BFAE] focus:outline-none leading-relaxed border-none p-0"
@@ -1408,7 +1551,7 @@ export default function StudioEditor() {
                 </div>
               )}
 
-              {/* Floating Slash Command Menu Popover */}
+              {/* Floating Slash Command Menu */}
               {slashMenu && slashMenu.blockIndex === index && (
                 <div className="absolute left-0 top-full mt-2 z-50 w-72 rounded-md bg-[#101010] border border-white/[0.1] shadow-2xl overflow-hidden py-1 max-h-80 overflow-y-auto">
                   <div className="px-3 py-1.5 border-b border-white/[0.06] text-[10px] font-mono uppercase tracking-wider text-[#AAA394]/60">
@@ -1417,10 +1560,7 @@ export default function StudioEditor() {
                   {BLOCK_TYPES.filter((b) => {
                     if (!slashMenu.filter) return true;
                     const q = slashMenu.filter.toLowerCase();
-                    return (
-                      b.label.toLowerCase().includes(q) ||
-                      b.keywords.some((k) => k.includes(q))
-                    );
+                    return b.label.toLowerCase().includes(q) || b.keywords.some((k) => k.includes(q));
                   }).map((cmd, cmdIdx) => (
                     <button
                       key={cmd.label}
@@ -1463,7 +1603,7 @@ export default function StudioEditor() {
         </div>
       </main>
 
-      {/* Story Publication Settings Drawer */}
+      {/* Story Settings Slide-Over Drawer */}
       <AnimatePresence>
         {showSettings && (
           <motion.div
@@ -1493,7 +1633,7 @@ export default function StudioEditor() {
                 </div>
 
                 <div className="space-y-6">
-                  {/* Status Switcher */}
+                  {/* Publication Status */}
                   <div>
                     <label className="text-[10px] font-mono uppercase tracking-wider text-[#AAA394] block mb-2">
                       Publication Status
@@ -1540,7 +1680,7 @@ export default function StudioEditor() {
                     </select>
                   </div>
 
-                  {/* Custom URL Slug */}
+                  {/* URL Slug */}
                   <div>
                     <label className="text-[10px] font-mono uppercase tracking-wider text-[#AAA394] block mb-2">
                       URL Slug
@@ -1577,7 +1717,7 @@ export default function StudioEditor() {
                     />
                   </div>
 
-                  {/* Read Time Info */}
+                  {/* Computed Read Time */}
                   <div className="p-4 rounded border border-white/[0.06] bg-[#141414]">
                     <span className="text-[10px] font-mono uppercase tracking-wider text-[#AAA394] block mb-1">
                       Computed Read Time
