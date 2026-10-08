@@ -28,6 +28,10 @@ export default function StudioEditor() {
 
   // Article Metadata State
   const [currentId, setCurrentId] = useState(id || null);
+  const currentIdRef = useRef(id || null);
+  useEffect(() => {
+    currentIdRef.current = currentId;
+  }, [currentId]);
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [category, setCategory] = useState('INNOVATION');
@@ -35,6 +39,7 @@ export default function StudioEditor() {
   const [slug, setSlug] = useState('');
   const [tags, setTags] = useState('');
   const [status, setStatus] = useState('draft'); // 'draft' | 'published' | 'hidden'
+  const [publishedAt, setPublishedAt] = useState(new Date().toISOString()); // Post date — defaults to now
 
   // UI & Lifecycle State
   const [loading, setLoading] = useState(isEditing);
@@ -139,13 +144,19 @@ export default function StudioEditor() {
         if (!post) throw new Error('Article not found');
 
         setCurrentId(post._id);
-        setTitle(post.title || '');
+        const loadedTitle = post.title || '';
+        setTitle(loadedTitle);
         setSubtitle(post.subtitle || post.excerpt || '');
         setCategory(post.category || 'INNOVATION');
         setCoverImage(post.coverImage || null);
-        setSlug(post.slug || '');
+        const computedSlug = slugify(loadedTitle);
+        const resolvedSlug = (post.slug && post.slug !== 'untitled' && post.slug !== 'untitled-story')
+          ? post.slug
+          : (computedSlug || post.slug || '');
+        setSlug(resolvedSlug);
         setTags((post.tags || []).join(', '));
         setStatus(post.status || 'draft');
+        setPublishedAt(post.publishedAt || post.createdAt || new Date().toISOString());
 
         // Populate body HTML
         const initialHtml = post.content || (post.blocks ? blocksToHtml(post.blocks) : '');
@@ -183,13 +194,23 @@ export default function StudioEditor() {
     const currentHtml = bodyRef.current ? bodyRef.current.innerHTML : (lastHtmlRef.current || '');
     const canonicalBlocks = parseHtmlToBlocks(currentHtml);
     const canonicalStatus = overrideStatus || status;
-    const finalSlug = slug.trim() || slugify(title.trim() || 'untitled-story');
+    const currentTitle = (titleRef.current ? titleRef.current.value : title).trim();
+    const effectiveTitle = currentTitle || 'Untitled Story';
+    const titleSlug = slugify(currentTitle);
+    let finalSlug = 'untitled-story';
+    if (titleSlug && titleSlug !== 'untitled' && titleSlug !== 'untitled-story') {
+      finalSlug = titleSlug;
+    } else if (slug && slug.trim()) {
+      finalSlug = slugify(slug.trim()) || 'untitled-story';
+    } else if (titleSlug) {
+      finalSlug = titleSlug;
+    }
     const parsedTags = typeof tags === 'string'
       ? tags.split(',').map((t) => t.trim()).filter(Boolean)
       : (Array.isArray(tags) ? tags : []);
 
     return {
-      title: title.trim() || 'Untitled Story',
+      title: effectiveTitle,
       subtitle: subtitle.trim(),
       excerpt: subtitle.trim(),
       category: (category || 'INNOVATION').toUpperCase(),
@@ -198,11 +219,12 @@ export default function StudioEditor() {
       tags: parsedTags,
       status: canonicalStatus,
       published: canonicalStatus === 'published',
+      publishedAt: publishedAt || new Date().toISOString(),
       blocks: canonicalBlocks,
       content: currentHtml,
-      readTime: calculateReadingTime(canonicalBlocks, title, subtitle),
+      readTime: calculateReadingTime(canonicalBlocks, effectiveTitle, subtitle),
     };
-  }, [status, slug, title, subtitle, category, coverImage, tags]);
+  }, [status, slug, title, subtitle, category, coverImage, tags, publishedAt]);
 
   // Master Save Function
   const performSave = useCallback(
@@ -214,11 +236,13 @@ export default function StudioEditor() {
 
       try {
         let result;
-        if (currentId) {
-          result = await updatePost(currentId, payload);
+        const targetId = currentIdRef.current;
+        if (targetId) {
+          result = await updatePost(targetId, payload);
         } else {
           result = await createPost(payload);
           if (result?.post?._id) {
+            currentIdRef.current = result.post._id;
             setCurrentId(result.post._id);
             window.history.replaceState(null, '', `/studio/edit/${result.post._id}`);
           }
@@ -377,8 +401,9 @@ export default function StudioEditor() {
     const ok = await performSave({ overrideStatus: 'published', silent: false });
     if (ok) {
       toast('Published! Opening story preview…');
+      const targetId = currentIdRef.current || currentId;
       setTimeout(() => {
-        navigate(`/studio/preview/${currentId}`);
+        navigate(`/studio/preview/${targetId}`);
       }, 600);
     }
   };
@@ -499,6 +524,7 @@ export default function StudioEditor() {
         const bodyHtml = blocksToHtml(remaining);
 
         setTitle(newTitle);
+        setSlug(slugify(newTitle));
         setSubtitle(newSubtitle);
         if (bodyRef.current) {
           bodyRef.current.innerHTML = bodyHtml;
@@ -555,6 +581,7 @@ export default function StudioEditor() {
     const bodyHtml = blocksToHtml(remaining);
 
     setTitle(newTitle);
+    setSlug(slugify(newTitle));
     if (newSubtitle) setSubtitle(newSubtitle);
     if (bodyRef.current) {
       bodyRef.current.innerHTML = bodyHtml;
@@ -1097,7 +1124,9 @@ export default function StudioEditor() {
             rows={1}
             value={title}
             onChange={(e) => {
-              setTitle(e.target.value);
+              const val = e.target.value;
+              setTitle(val);
+              setSlug(slugify(val));
               autoResize(e.target);
               markDirty();
             }}
@@ -1413,6 +1442,48 @@ export default function StudioEditor() {
                       placeholder="startup, innovation, student"
                       className="w-full bg-[#141414] border border-white/[0.08] rounded px-3 py-2 text-xs text-[#EEE9DC] font-mono focus:outline-none focus:border-white/20"
                     />
+                  </div>
+
+                  {/* Post Date */}
+                  <div>
+                    <label className="text-[10px] font-mono uppercase tracking-wider text-[#AAA394] block mb-2">
+                      Post Date
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={(() => {
+                        if (!publishedAt) return '';
+                        const d = new Date(publishedAt);
+                        const offset = d.getTimezoneOffset();
+                        const local = new Date(d.getTime() - offset * 60000);
+                        return local.toISOString().slice(0, 16);
+                      })()}
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          // datetime-local value is in local time; new Date() parses it as local
+                          setPublishedAt(new Date(e.target.value).toISOString());
+                          markDirty();
+                        }
+                      }}
+                      className="w-full bg-[#141414] border border-white/[0.08] rounded px-3 py-2 text-xs text-[#EEE9DC] font-mono focus:outline-none focus:border-white/20 [color-scheme:dark]"
+                    />
+                    <div className="flex items-center justify-between mt-1.5">
+                      <span className="text-[10px] font-mono text-[#AAA394]/50">
+                        {publishedAt
+                          ? new Date(publishedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                          : 'Not set'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPublishedAt(new Date().toISOString());
+                          markDirty();
+                        }}
+                        className="text-[10px] font-mono text-[#C8A15A]/60 hover:text-[#C8A15A] transition-colors"
+                      >
+                        RESET TO NOW
+                      </button>
+                    </div>
                   </div>
 
                   {/* Computed Read Time */}

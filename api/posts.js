@@ -16,14 +16,18 @@ function verifyStudio(req) {
 }
 
 function slugify(text) {
-  return String(text || '')
-    .toString()
+  if (!text) return '';
+  return String(text)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim()
+    .replace(/['’‘"`]/g, '')
+    .replace(/[^\p{L}\p{N}\p{M}-]+/gu, ' ')
+    .trim()
     .replace(/\s+/g, '-')
-    .replace(/[^\w-]+/g, '')
-    .replace(/--+/g, '-')
-    .slice(0, 80);
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 async function getUniqueSlug(col, baseText, excludeId = null) {
@@ -305,8 +309,18 @@ export default async function handler(req, res) {
 
       const blocks = Array.isArray(body.blocks) ? body.blocks : [];
       const content = body.content || '';
-      const title = body.title || 'Untitled';
-      const slug = await getUniqueSlug(col, body.slug || slugify(title));
+      const rawTitle = (body.title || '').trim();
+      const title = rawTitle || 'Untitled Story';
+      const titleSlug = slugify(rawTitle);
+      let baseSlug = 'untitled-story';
+      if (titleSlug && titleSlug !== 'untitled' && titleSlug !== 'untitled-story') {
+        baseSlug = titleSlug;
+      } else if (body.slug) {
+        baseSlug = slugify(body.slug) || 'untitled-story';
+      } else if (titleSlug) {
+        baseSlug = titleSlug;
+      }
+      const slug = await getUniqueSlug(col, baseSlug);
       const category = (body.category || 'INNOVATION').toUpperCase();
 
       const post = {
@@ -322,7 +336,7 @@ export default async function handler(req, res) {
         readTime: body.readTime || estimateReadTime(content, blocks),
         status,
         published: isPublished,
-        publishedAt: isPublished ? (body.publishedAt ? new Date(body.publishedAt) : now) : null,
+        publishedAt: body.publishedAt ? new Date(body.publishedAt) : (isPublished ? now : null),
         createdAt: now,
         updatedAt: now,
         views: 0,
@@ -354,17 +368,31 @@ export default async function handler(req, res) {
         update.status = body.published ? 'published' : 'draft';
       }
 
-      // If becoming published, set publishedAt if not already set
-      if (update.published) {
+      // Accept explicit publishedAt from the client (Post Date picker)
+      if (body.publishedAt) {
+        update.publishedAt = new Date(body.publishedAt);
+      } else if (update.published) {
+        // If becoming published and no publishedAt set yet, default to now
         const existing = await col.findOne({ _id: new ObjectId(id) });
         if (existing && !existing.publishedAt) {
           update.publishedAt = now;
         }
       }
 
-      // Handle unique slug if slug was changed
-      if (body.slug) {
-        update.slug = await getUniqueSlug(col, body.slug, id);
+      // Handle unique slug from latest title or explicit slug
+      if (body.title !== undefined) {
+        const rawTitle = String(body.title || '').trim();
+        const titleSlug = slugify(rawTitle);
+        if (titleSlug && titleSlug !== 'untitled' && titleSlug !== 'untitled-story') {
+          // A real title exists: always generate slug from the title
+          update.slug = await getUniqueSlug(col, titleSlug, id);
+        } else if (body.slug) {
+          update.slug = await getUniqueSlug(col, slugify(body.slug) || 'untitled-story', id);
+        } else if (titleSlug) {
+          update.slug = await getUniqueSlug(col, titleSlug, id);
+        }
+      } else if (body.slug) {
+        update.slug = await getUniqueSlug(col, slugify(body.slug) || 'untitled-story', id);
       }
 
       // Maintain blocks and content

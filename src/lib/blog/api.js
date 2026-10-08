@@ -166,14 +166,18 @@ export async function deleteImage(fileId) {
 
 // Slugify helper (mirror of server)
 export function slugify(text) {
-  return text
-    .toString()
+  if (!text) return '';
+  return String(text)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim()
+    .replace(/['’‘"`]/g, '')
+    .replace(/[^\p{L}\p{N}\p{M}-]+/gu, ' ')
+    .trim()
     .replace(/\s+/g, '-')
-    .replace(/[^\w-]+/g, '')
-    .replace(/--+/g, '-')
-    .slice(0, 80);
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 export function estimateReadTime(content) {
